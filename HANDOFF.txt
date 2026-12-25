@@ -93,3 +93,92 @@
   переносятся без переписывания, порядок/modulate/клипы — как в Godot.
 - [сессия 5, шаг 11] src/gd/viewport.js (SubViewport/ViewportTexture), src/gd/render_geom.js (тесселяция: rect, полилиния,
   круг, многоугольник с ушной триангуляцией, текстура с плиткой/зеркалом, StyleBoxFlat — порт style_box_flat.cpp).
+- [сессия 5, шаг 12] (запись добавлена агентом 6 по файлам) src/gd/input.js — ввод как Viewport::push_input Godot 4
+  (_input -> GUI с захватом/mouse_filter/hover -> _shortcut_input -> _unhandled_key_input -> _unhandled_input; эмуляция мыши
+  из касаний; attach_dom(canvas) — DOM pointer/wheel/key -> InputEvent*). tests/input.test.mjs — OK. Правки control.js/node.js/
+  resources.js под ввод. tools/gen_res_index.py -> src/res_index.js (АВТОГЕН: сцены/tres, шейдеры, шрифты, кадры атласа иконок).
+  ВНИМАНИЕ: tools/build.mjs и src/main.js в PORT_PLAN помечены [x], но файлов НЕ было — делает сессия 6.
+- [25.12 сессия 6] Начата (агент 6). Распаковка source+vendor в /tmp — как выше; рабочая копия: cp -r /files/pod/phaser_port /tmp/w.
+  Все 4 теста зелёные (levels 1300/1300, hearts 1321/1321, layout OK, input OK). План: tools/build.mjs, src/main.js (Boot:
+  загрузка атласа/шрифтов/sfx, Window+автозагрузки, Extern -> Renderer.render, кадр SceneTree.frame), первый запуск меню.
+- [сессия 6, шаг 13] tools/build.mjs: `bun tools/build.mjs [--debug]` -> dist/ (копия public/ + game.js). Phaser из PHASER_DIR
+  (по умолч. /tmp/vendor/node_modules/phaser), импорты 'phaser/src/...' резолвит плагин; флаги: только WebGL, FEATURE_SOUND=false.
+  Перед сборкой зовёт gen_res_index.py. Первый замер: game.js 984 КБ (gzip 265 КБ), dist 2,7 МБ.
+  src/main.js: WebGL2-контекст сами -> Phaser Game (config.context, scale NONE, свой ввод — Phaser input выключен), сцена Boot:
+  атлас icons(.webp|.png)+sfx.json -> шрифты (document.fonts.load) -> Renderer(gl)+кадры атласа -> Window (stretch canvas_items/
+  expand: zoom=min(cw/720,ch/1280)) -> автозагрузки Analytics, GameState, Audio(+load_sfx), YSDK -> attach_dom -> Extern.render =
+  Renderer.render(root, fb, w, h, zoom, CLEAR) -> change_scene_to_file(menu.tscn); первый кадр -> ShikakuBoot.started(), музыка.
+  ShikakuBoot.onResize -> scale.resize + apply_view. TODO: Transition, Quality. src/scripts_index.js — импорты перенесённых .gd.
+  В браузере ещё НЕ проверялось (в песочнице нет браузера) — проверить первым делом, когда будет где.
+  Исправлено: scene.js — инстанс в nodes приходит как X("id") (tscn2js), раньше искался по объекту -> null.
+  Новый тест tests/scenes.test.mjs: все 17 сцен инстанцируются без скриптов и проходят 3 кадра — OK.
+- [сессия 6, шаг 14] UI-кит, начало: src/scripts/soft_shadow.js (SoftShadow), desktop.js (Desktop: наведение/клавиши; PULSE_META
+  общий с будущим Fx), candy_button.js (CandyButton + static tween_release). scripts_index.js импортирует их и регистрирует
+  res://theme/juice.tres -> общий JUICE (Juice.shared_config()).
+  node.js: SceneTree._draw_pass() после flush_deferred — _draw видимых узлов с queue_redraw в том же кадре (как MessageQueue
+  Godot), даже без рендера; команды -> item._cmds_new, render.js _geometry берёт их. Нужно для логики в _draw (CandyButton).
+  tests/candy.test.mjs — OK (5 кнопок меню, нажатие 0,92/тень 0,5, отскок ~1,035 -> 1, disabled 45 % без тени).
+  Desktop.add_hover в CandyButton не зовётся (как в оригинале — его зовёт сцена через add_hover_all).
+- [сессия 6, шаг 15] src/scripts/pill_button.js (PillButton, Tone, caption_size/outline_for/sub_size static) — в scripts_index.
+  control.js: Control.auto_translate_mode (0/1/2) <-> auto_translate (наследование INHERIT не моделируется).
+  Перевод: PillButton слушает TranslationServer.changed (у узлов нет NOTIFICATION_TRANSLATION_CHANGED в рантайме).
+  tests/candy.test.mjs дополнен PillButton (две строки, 0,95, отскок, disabled) — OK.
+- [сессия 6, шаг 16] src/scripts/candy_card.js (CandyCard, Head), pill_label.js (PillLabel) — в scripts_index (+desktop.js).
+  node.js: CanvasItem эмитит сигнал draw после _draw (раньше не эмитился; нужен PillLabel). Проверено в сценах: карточки
+  settings/hearts/leaders/win (body = размер + 2·body_margin), PillLabel RemainingLabel в game. Все тесты OK, сборка OK.
+  UI-кит готов, кроме tex_shadow.gd (ещё не смотрел, кто использует). Дальше: scenes/ui/background.gd, menu_logo.gd, menu.gd,
+  autoload transition.gd/quality.gd — чтобы меню заработало целиком.
+- [25.12 сессия 7] Начата (агент 7). Распаковка source+vendor в /tmp — как выше; рабочая копия cp -rL /files/pod/phaser_port /tmp/w.
+  Сохранение в Pod — после КАЖДОГО шага: for f in $(find src tests tools public -type f); do d=/files/pod/phaser_port/$f;
+  cmp -s $f $d || { mkdir -p $(dirname $d); cat $f > $d; }; done   (cat >, а не mv/cp — сохраняет objectId файла).
+- [сессия 7, шаг 17] Quality (автозагрузка 14.7): src/scripts/quality_governor.js (QualityGovernor, Phase), tests/quality.test.mjs —
+  12 сценариев tools/quality_model.py с ожиданиями selftest._test_quality_governor — 15/15 OK. src/autoload/quality.js
+  (QualityNode + синглтон Quality: level/auto/particles()/level_name/set_level/set_auto/cycle_level/toggle_effects/toggle_meter,
+  changed; фокус — DOM blur/focus/visibilitychange/pagehide вместо NOTIFICATION_APPLICATION_*; F3/F4/F5 только при DEBUG).
+  src/scripts/fps_meter.js (FpsMeter, слой 101; ссылка на Quality — _set_quality, без цикла импортов).
+  Рантайм: core/tree.js Tree.fps (= Engine.get_frames_per_second, раз в секунду); control.js Control.reset_size();
+  scene.js Window.content_scale_mode + CONTENT_SCALE_MODE_*; render.js Renderer.render_root(): при VIEWPORT дерево рисуется
+  в свой FBO размером root.size (zoom 1) и blitFramebuffer LINEAR на холст (низкое качество, quality_low_res).
+  main.js: root.add_child(Transition), root.add_child(Quality) до главной сцены; Extern зовёт R.render_root.
+  ИСПРАВЛЕНО: transition.js — поле _mode перекрывало метод Node._mode() (can_process падал) -> переименовано в _tmode.
+  Новый tests/autoload.test.mjs (шторка меняет сцену, низкое -> VIEWPORT, F3/F4, 30 к/с -> спуск, откат, замок) — 17/17 OK.
+  ВАЖНО для тестов: продолжение `await sig.wait()` — микрозадача; в тестах между кадрами делать `await null` (см. tick()).
+  Отличие от Godot: продолжение после await process_frame выполняется в конце кадра, а не в его начале (±1 кадр).
+  Все 8 тестов зелёные, сборка OK: game.js 1018 КБ (gzip 276 КБ).
+- [сессия 7, шаг 18] Background (scenes/ui/background.gd) -> src/scenes/ui/background.js (register_script, в scripts_index.js).
+  Свет победы, темп/«Меньше движения», тема главы (theme_eq = Dictionary ==), Bake-SubViewport на среднем/низком
+  (размер quality_bg_scale × растяжение окна, 20/10 к/с, картинка со следующего кадра), снятие на высоком.
+  Рантайм: viewport.js — render_target_update_mode стал свойством: присвоение UPDATE_ONCE снимает _done (как Godot);
+  scene.js — Window.get_final_transform() = масштаб zoom (canvas_items) или 1 (VIEWPORT).
+  tests/background.test.mjs — 26/26 OK. Все 9 тестов зелёные; сборка game.js 1083 КБ (gzip 300 КБ: подтянулись chapters/levels).
+  СЛЕДУЮЩЕЕ: tex_shadow.gd (кто использует — header звезды), scenes/menu/menu_logo.gd, menu.gd; затем запуск меню в браузере.
+- [сессия 7, шаг 19] TexShadow (scripts/tex_shadow.gd) -> src/scripts/tex_shadow.js (attach, refresh, 49/9 отсчётов по Quality).
+  tests/tex_shadow.test.mjs 9/9. Заметка: TextureRect с текстурой держит минимальный размер = текстура — в тестах и раскладке
+  ставить expand_mode = EXPAND_IGNORE_SIZE (как в оригинальных сценах).
+- [сессия 7, шаг 20] Block (scenes/game/block.gd) -> src/scenes/game/block.js — весь API: cells/show_number/number_cell/
+  fixed_color/tilt (сеттеры), set_lifted, new_move_tween/is_moving, hop/squash/refuse/settle_tilt, close_number/clear_close
+  (галочка Visual/Check, волна света), slide_in/end_slide, pop, rotate_cells (smear), shake, flash, merge/unmerge, warn/
+  clear_warn, crack, vanish. Твины эффектов — через первый узел группы 'juice' с методом tween(node), иначе create_tween
+  (когда портируем Juice — у него должен быть метод tween(node) и группа 'juice').
+  Рантайм: node.js — CanvasItem.set_notify_transform(on) + SceneTree._xf_pass(): NOTIFICATION_TRANSFORM_CHANGED раз в кадр
+  перед отрисовкой, если глобальное преобразование изменилось (у Godot — сразу; здесь ≤1 кадра задержки, до рисования).
+  ВАЖНО: константы твинов — именованные импорты (TRANS_QUAD, EASE_OUT ...) из gd/tween.js; у класса Tween статиков НЕТ.
+  tests/block.test.mjs 43/43. Все 11 тестов зелёные, сборка OK (game.js 1098 КБ, gzip 304 КБ).
+  СЛЕДУЮЩЕЕ: scenes/menu/logo_sparkles.gd, scenes/menu/menu_logo.gd (строит слово из Block), затем scenes/menu/menu.gd.
+- [25.12 сессия 8] Агент «фывфыв» начинал меню (logo_sparkles/menu_logo/menu + тест), но в Pod ничего не сохранил —
+  его работа потеряна (песочница пересоздана). Повторяет сессия 9.
+- [25.12 сессия 9] Начата. Распаковка source+vendor в /tmp и рабочая копия /tmp/w — как выше. Все 11 тестов зелёные, сборка OK.
+  План: logo_sparkles.gd -> menu_logo.gd -> menu.gd + tests/menu.test.mjs; сохранять в Pod после КАЖДОГО файла.
+- [25.12 сессия 9] ШАГ 21 ГОТОВ: src/scenes/menu/logo_sparkles.js (LogoSparkles; POINTS — массивы [x,y,r,фаза] вместо
+  Vector4; sparkle_state(i) — радиус/альфа для проверок) и src/scenes/menu/menu_logo.js (MenuLogo, register_script
+  menu_logo.gd; _home — Map). tests/menu_logo.test.mjs — логотип в настоящем menu.tscn (menu.gd ещё не перенесён —
+  узел Menu базовый): поле 4×3, размер/центр, Halo, вход, парение, сама садится/поднимается, tap и щелчок, звуки,
+  всплеск, «Меньше движения» (30/30). Все 12 тестов зелёные.
+- [25.12 сессия 9] ШАГ 22 ГОТОВ: src/scenes/game/hud_header.js (HudHeader: format_score, layout_score_row, style_label —
+  статические, ими пользуются меню/карта/победа; register_script hud_header.gd). tests/hud_header.test.mjs — шапка из
+  game.tscn, перенесённая в свой узел (game.gd ещё нет): разряды ru/en/tr, обводка/тень, места строк, звезда и её тень,
+  ужатие длинного заголовка, перевод (28/28). Все 13 тестов зелёные.
+- [25.12 сессия 9] ШАГ 23 ГОТОВ: src/scenes/ui/settings_panel.js (SettingsPanel: настройки/пауза, dev_tools, переключатели,
+  сброс с подтверждением, Esc, «В меню», «Оценить игру», касания заголовка -> Quality.toggle_meter, версия; статические
+  title_size/rate_shown/CARD_W — их берут StreakPanel/HeartsPanel). tests/settings_panel.test.mjs (66/66). Все 14 тестов зелёные.
+  Следом: hearts_bar.gd + hearts_panel.gd (StreakPanel берёт HeartsPanel.BADGE_SHAPE/ROUND/NOTE_FAILED), streak_panel.gd, menu.gd.

@@ -20,13 +20,16 @@ export class SubViewport extends Node {
     super();
     this._size = new Vector2(512, 512);
     this.transparent_bg = false;
-    this.render_target_update_mode = UPDATE_WHEN_VISIBLE;
+    this._update_mode = UPDATE_WHEN_VISIBLE;
     this.render_target_clear_mode = CLEAR_MODE_ALWAYS;
     this.disable_3d = true; this.handle_input_locally = false; this.gui_disable_input = true;
     this.canvas_item_default_texture_filter = 1;
     this._tex = new ViewportTexture(this);
     this._gl = null; // { fbo, tex, w, h } — render.js
   }
+  // Godot: присвоение UPDATE_ONCE (даже повторное) просит ещё одну перерисовку — снимаем отметку «уже нарисован».
+  get render_target_update_mode() { return this._update_mode; }
+  set render_target_update_mode(v) { this._update_mode = v; if (v === UPDATE_ONCE) this._done = false; }
   get size() { return this._size; }
   set size(v) { this._size = new Vector2(Math.max(1, Math.round(v.x)), Math.max(1, Math.round(v.y))); }
   get_texture() { return this._tex; }

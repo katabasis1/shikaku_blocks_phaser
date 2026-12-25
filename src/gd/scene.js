@@ -3,7 +3,7 @@
 import { Node, CanvasItem, Node2D, CanvasLayer, Timer, SceneTree } from './node.js';
 import { Signal } from '../core/signal.js';
 import { Color } from '../core/color.js';
-import { Vector2, Rect2 } from './math.js';
+import { Vector2, Rect2, Transform2D } from './math.js';
 import { Resource, StyleBoxFlat, StyleBoxEmpty, ShaderMaterial, Gradient, GradientTexture2D, Theme, CanvasItemMaterial, load, register_res } from './resources.js';
 import { Control, Container, BoxContainer, VBoxContainer, HBoxContainer, MarginContainer, PanelContainer, CenterContainer, ScrollContainer,
   ColorRect, Panel, TextureRect, Label, Button } from './control.js';
@@ -95,7 +95,9 @@ export class PackedScene extends Resource {
     for (const [name, type, parent, inst, props] of d.nodes) {
       let node;
       if (inst) {
-        node = ctx.ext(inst).instantiate();
+        const ps = ctx.ext(inst && inst.$ === 'X' ? inst.id : inst); // tscn2js пишет X("id")
+        if (!ps || typeof ps.instantiate !== 'function') throw new Error(`scene ${d.path}: instance ${JSON.stringify(inst)} not found`);
+        node = ps.instantiate();
       } else {
         const scr = props.script ? val(props.script, ctx) : null;
         const cls = scr || NODE_TYPES[type];
@@ -147,6 +149,9 @@ export function register_scene_data(data) {
 }
 
 // ------------------------------------------------------------------------------------------------- Window (root)
+// Window.content_scale_mode: DISABLED, CANVAS_ITEMS (project.godot window/stretch/mode), VIEWPORT — 2D рисуется
+// в базовом разрешении (root.size единиц = столько же пикселей) и растягивается на холст (Quality: низкое).
+export const CONTENT_SCALE_MODE_DISABLED = 0, CONTENT_SCALE_MODE_CANVAS_ITEMS = 1, CONTENT_SCALE_MODE_VIEWPORT = 2;
 export class Window extends Node {
   static _gd_class = 'Window';
   constructor() {
@@ -161,6 +166,7 @@ export class Window extends Node {
     this.focus_entered = new Signal(); this.focus_exited = new Signal();
     this.gui_embed_subwindows = false;
     this.content_scale_factor = 1;
+    this.content_scale_mode = CONTENT_SCALE_MODE_CANVAS_ITEMS;
   }
   get_visible_rect() { return new Rect2(0, 0, this.size.x, this.size.y); }
   get_mouse_position() { return this._mouse.clone(); }
@@ -169,7 +175,8 @@ export class Window extends Node {
   gui_get_focus_owner() { return null; }
   gui_release_focus() {}
   gui_is_dragging() { return false; }
-  get_final_transform() { return new Vector2(); }
+  // Растяжение окна: canvas_items — масштаб zoom (px холста на единицу), viewport — 2D в базовом разрешении (1).
+  get_final_transform() { const k = this.content_scale_mode === CONTENT_SCALE_MODE_VIEWPORT ? 1 : this.zoom; return new Transform2D(k, 0, 0, k, 0, 0); }
   get_screen_transform() { return null; }
   warp_mouse() {}
   // Изменение размера окна: пересчитать якоря всех Control верхнего уровня.

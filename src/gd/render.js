@@ -234,8 +234,9 @@ export class Renderer {
 
   // ------------------------------------------------------------------ геометрия узла
   _geometry(item) {
-    if (!item._redraw && item._rgeo) return item._rgeo;
-    const cmds = item._rebuild_cmds();
+    if (!item._redraw && !item._cmds_new && item._rgeo) return item._rgeo;
+    const cmds = !item._redraw && item._cmds_new ? item._cmds_new : item._rebuild_cmds(); // _cmds_new — из SceneTree._draw_pass
+    item._cmds_new = null;
     const px = 1 / (this.zoom || 1);
     const out = [];
     for (const c of cmds) {
@@ -374,6 +375,35 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
     this._gc();
+  }
+  // Кадр корня с учётом root.content_scale_mode: VIEWPORT (2) — дерево в своём FBO размером root.size (zoom 1),
+  // затем blitFramebuffer с LINEAR на холст (как растяжение viewport-режима Godot); иначе — прямо в fb.
+  render_root(root, fb, bw, bh, zoom, clear) {
+    const gl = this.gl;
+    if (root.content_scale_mode !== 2) {
+      if (this._low) { gl.deleteFramebuffer(this._low.fbo); gl.deleteTexture(this._low.tex); this._low = null; }
+      this.render(root, fb, bw, bh, zoom, clear);
+      return;
+    }
+    const w = Math.max(1, Math.round(root.size.x)), h = Math.max(1, Math.round(root.size.y));
+    let L = this._low;
+    if (!L || L.w !== w || L.h !== h) {
+      if (L) { gl.deleteFramebuffer(L.fbo); gl.deleteTexture(L.tex); }
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      L = this._low = { fbo, tex, w, h };
+    }
+    this.render(root, L.fbo, w, h, 1, clear);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, L.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, bw, bh, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   }
   _target(fb, bw, bh, zoom, flip) {
     const gl = this.gl;

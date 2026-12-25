@@ -1,0 +1,184 @@
+// SettingsPanel (scenes/ui/settings_panel.gd) в настоящей сцене settings_panel.tscn: режимы настроек и паузы,
+// таблетки разработчика (dev_tools), переключатели и их иконки, «Меньше движения», сброс с подтверждением, Esc,
+// «В меню», «Оценить игру» (правило и видимость), касания заголовка (счётчик кадров), версия, заголовок ужимается,
+// подписи на ru / en / tr. Ожидания — selftest._test_settings_panel и _test_rate_button.
+import '../src/res_index.js';
+import '../src/scripts_index.js';
+import { load } from '../src/gd/resources.js';
+import { SceneTree } from '../src/gd/node.js';
+import { Window } from '../src/gd/scene.js';
+import { ThemeDB, HORIZONTAL_ALIGNMENT_LEFT } from '../src/gd/control.js';
+import { InputEventKey, KEY_ESCAPE, InputEventMouseButton, MOUSE_BUTTON_LEFT } from '../src/gd/input.js';
+import { TranslationServer, tr } from '../src/core/i18n.js';
+import { GameState } from '../src/autoload/game_state.js';
+import { Audio } from '../src/autoload/audio.js';
+import { YSDK } from '../src/autoload/ysdk.js';
+import { Quality } from '../src/autoload/quality.js';
+import { Tutorial } from '../src/scripts/tutorial.js';
+import { SettingsPanel } from '../src/scenes/ui/settings_panel.js';
+import { Tone } from '../src/scripts/pill_button.js';
+
+let ok = 0, bad = 0;
+const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } };
+const root = new Window(); SceneTree.root = root; root._inside = true;
+ThemeDB.project = load('res://theme/main_theme.tres');
+GameState.init();
+const tick = async (dt = 1 / 60) => { SceneTree.frame(dt); for (let i = 0; i < 4; i++) await null; };
+const frames = async (n) => { for (let i = 0; i < n; i++) await tick(); };
+const sounds = [];
+const orig_play = Audio.play;
+Audio.play = (s) => { sounds.push(s); };
+const esc = () => { const e = new InputEventKey(); e.keycode = KEY_ESCAPE; e.pressed = true; return e; };
+
+const panel = load('res://scenes/ui/settings_panel.tscn').instantiate();
+check(panel instanceof SettingsPanel, 'корень settings_panel.tscn — SettingsPanel');
+root.add_child(panel);
+await frames(2);
+check(!panel.visible && panel.version_label.text === 'v1.0.0', `закрыто при старте, версия «${panel.version_label.text}»`);
+const got = { closed: 0, home: 0, wiped: 0 };
+panel.closed.connect(() => got.closed++);
+panel.home_pressed.connect(() => got.home++);
+panel.progress_wiped.connect(() => got.wiped++);
+const was = [GameState.music_on, GameState.sfx_on, GameState.vibration_on, GameState.reduce_motion];
+
+SettingsPanel.dev_tools = true;
+panel.open(SettingsPanel.Mode.SETTINGS);
+check(panel.visible && panel.reset_button.visible && !panel.home_button.visible && panel.title_label.text === tr('НАСТРОЙКИ')
+  && panel.close_button.text === tr('ГОТОВО') && panel.anim.current_animation === 'show', 'настройки: окно, кнопки, заголовок, анимация');
+await frames(2);
+check(Math.abs(panel.card.size.x - SettingsPanel.CARD_W) < 1 && panel.card.pivot_offset.equals(panel.card.size.mul(0.5)),
+  `карточка ${panel.card.size}, опора ${panel.card.pivot_offset}`);
+check(panel.vibration_toggle.visible === GameState.can_vibrate(), 'вибрация — где она есть');
+// Подписи на ru / en / tr.
+const pills = [[panel.close_button, 'ГОТОВО'], [panel.reset_button, 'Сбросить прогресс'], [panel.confirm_reset_button, 'СБРОСИТЬ'],
+  [panel.cancel_reset_button, 'ОТМЕНА'], [panel.rate_button, 'ОЦЕНИТЬ ИГРУ'],
+  [panel.motion_button, GameState.reduce_motion ? 'Меньше движения: вкл' : 'Меньше движения: выкл']];
+for (const lang of ['en', 'tr', 'ru']) {
+  TranslationServer.set_locale(lang);
+  await frames(2);
+  for (const [pb, id] of pills) check(pb.caption.text === tr(id), `${lang}: на таблетке «${pb.caption.text}», ждали «${tr(id)}»`);
+  const f = panel.title_label.get_theme_font('font'), fs = panel.title_label.get_theme_font_size('font_size');
+  for (const t of ['НАСТРОЙКИ', 'ПАУЗА', 'СБРОСИТЬ ПРОГРЕСС?']) {
+    const s = SettingsPanel.title_size(f, tr(t));
+    check(s <= SettingsPanel.TITLE_SIZE && s >= SettingsPanel.TITLE_MIN_SIZE && (s === SettingsPanel.TITLE_MIN_SIZE
+      || f.get_string_size(tr(t), HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + SettingsPanel.TITLE_OUTLINE <= SettingsPanel.CARD_W - 2 * SettingsPanel.CARD_PAD),
+      `${lang}: заголовок «${tr(t)}» размером ${s}`);
+  }
+  check(panel.title_label.text === tr('НАСТРОЙКИ') && fs === SettingsPanel.title_size(f, tr('НАСТРОЙКИ')), `${lang}: заголовок окна переведён`);
+}
+// Сборка для игроков: таблеток разработчика нет.
+SettingsPanel.dev_tools = false;
+panel.open(SettingsPanel.Mode.SETTINGS);
+check(!panel.motion_button.visible && !panel.reset_button.visible && panel.close_button.visible && !panel.home_button.visible, 'у игроков, настройки');
+panel.open(SettingsPanel.Mode.PAUSE);
+check(!panel.motion_button.visible && !panel.reset_button.visible && panel.home_button.visible, 'у игроков, пауза');
+SettingsPanel.dev_tools = true;
+panel.open(SettingsPanel.Mode.SETTINGS);
+check(panel.motion_button.visible && panel.reset_button.visible, 'отладочная: обе таблетки');
+
+// «Оценить игру».
+check(SettingsPanel.rate_shown(0, true, true) && !SettingsPanel.rate_shown(1, true, true) && !SettingsPanel.rate_shown(0, false, true)
+  && !SettingsPanel.rate_shown(0, true, false), '«Оценить игру»: правило');
+const saved = [YSDK.review_stub, YSDK._review_requested_this_session, YSDK.is_available, YSDK.sdk_pending];
+YSDK.is_available = false; YSDK.sdk_pending = false; YSDK.review_stub = true; YSDK._review_requested_this_session = false;
+GameState.reset_progress();
+GameState.level = Tutorial.LEVELS;
+panel.open(SettingsPanel.Mode.SETTINGS);
+check(!panel.rate_box.visible, '«Оценить игру» не видна до конца обучения');
+GameState.level = Tutorial.LEVELS + 1;
+panel.open(SettingsPanel.Mode.SETTINGS);
+check(panel.rate_box.visible && panel.rate_button.tone === Tone.GOLD && panel.rate_button.text === 'ОЦЕНИТЬ ИГРУ', 'после обучения — золотая «Оценить игру»');
+await frames(2);
+const stars = panel.rate_box.get_node('RateStars').get_children();
+const btn = panel.rate_button.get_global_rect(), card = panel.card.get_global_rect();
+check(stars.length === 5 && stars.every((s) => s.mouse_filter === 2 && card.encloses(s.get_global_rect()) && s.get_global_rect().position.y < btn.position.y),
+  '«Оценить игру»: пять звёзд над таблеткой, в карточке, касаний не ловят');
+panel.open(SettingsPanel.Mode.PAUSE);
+check(!panel.rate_box.visible, '«Оценить игру» нет в паузе');
+panel.open(SettingsPanel.Mode.SETTINGS);
+panel.rate_button.pressed.emit();
+check(panel.visible && !panel.rate_box.visible && YSDK._review_requested_this_session, 'нажатие «Оценить игру» прячет её');
+YSDK._review_requested_this_session = false;
+YSDK.review_availability_changed.emit();
+check(panel.rate_box.visible, 'окно следит за review_availability_changed');
+YSDK.review_stub = false;
+YSDK.review_availability_changed.emit();
+check(!panel.rate_box.visible, 'вне Яндекс Игр у игроков — не видна');
+[YSDK.review_stub, YSDK._review_requested_this_session, YSDK.is_available, YSDK.sdk_pending] = saved;
+GameState.reset_progress();
+
+// Переключатели.
+panel.open(SettingsPanel.Mode.SETTINGS);
+sounds.length = 0;
+panel.music_button.pressed.emit();
+check(GameState.music_on !== was[0] && panel.music_button.face.texture === (GameState.music_on ? SettingsPanel.MUSIC_ON : SettingsPanel.MUSIC_OFF),
+  'музыка: настройка и иконка');
+panel.music_button.pressed.emit();
+check(panel.home_button.theme_type_variation === 'CardLink' && panel.home_button.icon && /home\.png$/.test(panel.home_button.icon.resource_path),
+  '«В меню» — CardLink с home.png');
+panel.sfx_button.pressed.emit();
+check(GameState.sfx_on !== was[1] && panel.sfx_button.face.texture === (GameState.sfx_on ? SettingsPanel.SFX_ON : SettingsPanel.SFX_OFF), 'звуки: настройка и иконка');
+panel.sfx_button.pressed.emit();
+panel.vibration_button.pressed.emit();
+check(GameState.vibration_on !== was[2], 'вибрация переключилась');
+panel.vibration_button.pressed.emit();
+panel.motion_button.pressed.emit();
+check(GameState.reduce_motion !== was[3] && panel.motion_button.text === (GameState.reduce_motion ? tr('Меньше движения: вкл') : tr('Меньше движения: выкл')),
+  `«Меньше движения»: «${panel.motion_button.text}»`);
+panel.motion_button.pressed.emit();
+check(GameState.music_on === was[0] && GameState.sfx_on === was[1] && GameState.vibration_on === was[2] && GameState.reduce_motion === was[3]
+  && sounds.length === 8 && sounds.every((s) => s === Audio.CLICK), `повторные нажатия вернули настройки; щелчков ${sounds.length}`);
+
+// Сброс с подтверждением.
+GameState.reset_progress();
+GameState.complete_level(1, 3, 300);
+const e0 = GameState.epoch;
+panel.reset_button.pressed.emit();
+check(panel.confirm_box.visible && !panel.main_box.visible && panel.title_label.text === tr('СБРОСИТЬ ПРОГРЕСС?'), 'сброс: сначала подтверждение');
+panel.cancel_reset_button.pressed.emit();
+check(panel.main_box.visible && !panel.confirm_box.visible && GameState.total_score === 300 && panel.title_label.text === tr('НАСТРОЙКИ'), '«Отмена» — назад без сброса');
+panel.reset_button.pressed.emit();
+panel._unhandled_input(esc());
+check(panel.visible && panel.main_box.visible && got.closed === 0, 'Esc в подтверждении — назад');
+panel.reset_button.pressed.emit();
+sounds.length = 0;
+panel.confirm_reset_button.pressed.emit();
+check(GameState.total_score === 0 && GameState.level === 1 && GameState.epoch === e0 + 1 && sounds[0] === Audio.UNDO,
+  `сброс: счёт ${GameState.total_score}, уровень ${GameState.level}, поколение ${GameState.epoch}`);
+check(got.wiped === 1 && got.closed === 1 && !panel.visible, 'после сброса окно закрылось и сообщило');
+
+// Пауза.
+panel.open(SettingsPanel.Mode.PAUSE);
+check(panel.home_button.visible && !panel.reset_button.visible && panel.close_button.text === tr('ПРОДОЛЖИТЬ') && panel.title_label.text === tr('ПАУЗА'), 'пауза');
+panel._unhandled_input(esc());
+check(!panel.visible && got.closed === 2, 'Esc закрыл паузу');
+panel._unhandled_input(esc());
+check(got.closed === 2, 'Esc в закрытом окне ничего не делает');
+panel.open(SettingsPanel.Mode.PAUSE);
+panel.home_button.pressed.emit();
+check(got.home === 1 && got.closed === 2 && !panel.visible, '«В меню» без лишнего closed');
+panel.open(SettingsPanel.Mode.SETTINGS);
+panel.close_button.pressed.emit();
+check(!panel.visible && got.closed === 3, '«ГОТОВО» закрывает');
+
+// Касания заголовка: METER_TAPS подряд (промежутки ≤ METER_TAP_GAP) — счётчик кадров.
+let r = [];
+for (const t of [0, 400, 800, 1200, 1600]) r.push(panel.count_tap(10000 + t));
+check(r.join() === 'false,false,false,false,true', `пять быстрых касаний: ${r}`);
+r = [];
+for (const t of [0, 400, 1000, 1400, 1800, 2200]) r.push(panel.count_tap(20000 + t));
+check(r.join() === 'false,false,false,false,false,false', `с паузой > 0,5 с счёт заново: ${r}`);
+check(panel.count_tap(20000 + 2600) === true, 'после паузы — пятое подряд');
+let toggles = 0;
+const orig_toggle = Quality.toggle_meter;
+Quality.toggle_meter = () => { toggles++; };
+panel.open(SettingsPanel.Mode.SETTINGS);
+for (let i = 0; i < 5; i++) { const e = new InputEventMouseButton(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = true; panel.title_label.gui_input.emit(e); }
+check(toggles === 1 && panel.title_label.mouse_filter === 1, `касания заголовка мышью — счётчик кадров (${toggles})`);
+Quality.toggle_meter = orig_toggle;
+panel.free();
+await tick();
+Audio.play = orig_play;
+TranslationServer.set_locale('ru');
+console.log(`settings_panel: ok ${ok}, bad ${bad}`);
+if (bad) process.exit(1);

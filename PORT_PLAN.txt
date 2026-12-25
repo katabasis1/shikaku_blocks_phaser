@@ -25,25 +25,25 @@
  Фаза 0
  [x] движок Phaser 4.2.1 из src            -> tools/build.mjs (на основе tools/phaser_build_probe.mjs)
  [x] assets/*                              -> tools/build_assets.py -> public/assets/
- [ ] web/shell.html                        -> public/index.html
+ [x] web/shell.html                        -> public/index.html
  Фаза 1 — scripts/
  [x] palette.gd            [x] level_pack_data.gd   [x] level_pack.gd      [x] shikaku_solver.gd
  [x] level_generator.gd    [x] chapters.gd          [x] hearts.gd          [x] daily_challenge.gd
  [x] tutorial.gd           [x] lab_levels_data.gd   [x] lab_levels.gd      [x] leaderboard_data.gd
- [ ] juice_config.gd       [x] game_layout.gd       [ ] desktop.gd
+ [x] juice_config.gd       [x] game_layout.gd       [x] desktop.gd
  Фаза 2 — autoload/
- [ ] game_state.gd  [ ] audio.gd(+tscn)  [ ] transition.gd(+tscn)  [ ] ysdk.gd  [ ] analytics.gd  [ ] quality.gd
- [ ] scripts/quality_governor.gd  [ ] scripts/fps_meter.gd
+ [x] game_state.gd  [x] audio.gd(+tscn)  [x] transition.gd  [x] ysdk.gd  [x] analytics.gd  [x] quality.gd
+ [x] scripts/quality_governor.gd  [x] scripts/fps_meter.gd   (все подключены в main.js)
  Фаза 3 — shaders/ и UI-кит scripts/
  [x] sdf.gdshaderinc [x] block [x] board [x] card [x] pill [x] shelf [x] nest [x] check [x] ghost [x] background
  [x] line_wave [x] win_wave [x] win_rays [x] soft_shadow [x] tex_shadow [x] transition  (АВТОГЕН tools/gdshader2js.py, glslang OK)
- [ ] candy_button.gd [ ] pill_button.gd [ ] pill_label.gd [ ] candy_card.gd [ ] soft_shadow.gd [ ] tex_shadow.gd
+ [x] candy_button.gd [x] pill_button.gd [x] pill_label.gd [x] candy_card.gd [x] soft_shadow.gd [x] tex_shadow.gd
  [ ] fx.gd [ ] confetti.gd [ ] themes/main_theme.tres
  Фаза 4 — scenes/
- game: [ ] game [ ] board [ ] cell [ ] cell_mark [ ] block [ ] tray [ ] drag_controller [ ] hint_controller
+ game: [ ] game [ ] board [ ] cell [ ] cell_mark [x] block [ ] tray [ ] drag_controller [ ] hint_controller
        [ ] hint_spark [ ] hud_header [ ] hearts_bar [ ] juice [ ] line_flash [ ] tutorial_coach [ ] win_backdrop
        [ ] win_wave [ ] chapter_card
- ui:   [ ] background [ ] floating_text [ ] hearts_panel [ ] settings_panel [ ] streak_panel [ ] toast
+ ui:   [x] background [ ] floating_text [ ] hearts_panel [ ] settings_panel [ ] streak_panel [ ] toast
        [ ] tutorial_hand [ ] win_panel
  menu: [ ] menu [ ] menu_logo [ ] logo_sparkles      map: [ ] level_map [ ] map_path
  leaders: [ ] leaders [ ] leader_rows                lab: [ ] lab [ ] lab_row

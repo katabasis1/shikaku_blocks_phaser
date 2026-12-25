@@ -7,6 +7,8 @@ export const Tree = {
   _process: [], // {fn, always}
   time_scale: 1.0, // Engine.time_scale (hit-stop)
   frames: 0, // Engine.get_process_frames
+  fps: 0, // Engine.get_frames_per_second: кадров за последнюю целую секунду (реальное время)
+  _fps_t: 0, _fps_n: 0,
   call_deferred(fn, ...args) { Tree._deferred.push([fn, args]); },
   flush_deferred() {
     // Как Godot: вызванные во время сброса тоже выполняются в этом же кадре.
@@ -24,6 +26,8 @@ export const Tree = {
   // dt — реальные секунды кадра.
   tick(dt) {
     Tree.frames++;
+    Tree._fps_n++; Tree._fps_t += dt;
+    if (Tree._fps_t >= 1.0) { Tree.fps = Tree._fps_n / Tree._fps_t; Tree._fps_n = 0; Tree._fps_t = 0; }
     const scaled = dt * Tree.time_scale;
     for (const p of Tree._process.slice()) if (p.always || !Tree.paused) p.fn(scaled);
     if (Tree._timers.length) {

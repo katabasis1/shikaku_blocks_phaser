@@ -347,6 +347,14 @@ export const SceneTree = {
       this.root.add_child(n);
     });
   },
+  // change_scene_to_file(path) -> OK (0) / ERR_CANT_OPEN (19). Загрузчик ставит res_index.js (SceneTree._loader = load).
+  _loader: null,
+  change_scene_to_file(path) {
+    const p = this._loader ? this._loader(path) : null;
+    if (!p || typeof p.instantiate !== 'function') return 19;
+    this.change_scene_to_packed(p);
+    return 0;
+  },
   reload_current_scene() {
     const c = this.current_scene;
     if (c && c._packed) this.change_scene_to_packed(c._packed);
@@ -369,7 +377,35 @@ export const SceneTree = {
     Tree.tick(real_dt);
     process_tweens(delta, real_dt, Tree.paused);
     Tree.flush_deferred();
+    this._xf_pass();
+    this._draw_pass();
+    Tree.flush_deferred();
     this.flush_free();
+  },
+  // CanvasItem.set_notify_transform(true): NOTIFICATION_TRANSFORM_CHANGED, когда глобальное преобразование узла
+  // изменилось. Godot шлёт его сразу при смене; здесь — раз в кадр, до отрисовки (тот же кадр, что и рисунок).
+  _xf_watch: new Set(),
+  _xf_pass() {
+    for (const n of this._xf_watch) {
+      if (n._freed) { this._xf_watch.delete(n); continue; }
+      if (!n._inside) { n._xf_last = null; continue; }
+      const t = n.get_global_transform(), o = n._xf_last;
+      n._xf_last = t;
+      if (o && (o.a !== t.a || o.b !== t.b || o.c !== t.c || o.d !== t.d || o.tx !== t.tx || o.ty !== t.ty)) n._notify(NOTIFICATION_TRANSFORM_CHANGED);
+    }
+  },
+  // Godot: queue_redraw ставит _redraw_callback в MessageQueue — _draw видимых узлов зовётся в том же кадре,
+  // до отрисовки, даже без рендера (тесты). Команды кладутся в _cmds_new, render.js берёт их оттуда.
+  _draw_pass() {
+    const walk = (n) => {
+      if (n instanceof CanvasItem) {
+        if (!n.visible) return;
+        if (n._redraw) n._cmds_new = n._rebuild_cmds();
+      } else if (n instanceof CanvasLayer && !n.visible) return;
+      const ch = n._all_children();
+      for (let i = 0; i < ch.length; i++) if (ch[i]._parent === n) walk(ch[i]);
+    };
+    if (this.root) walk(this.root);
   },
   flush_free() {
     while (this._free_queue.length) {
@@ -444,6 +480,12 @@ export class CanvasItem extends Node {
     return t;
   }
   get_global_transform_with_canvas() { return this.get_global_transform(); }
+  set_notify_transform(on) {
+    this._notify_xf = on;
+    if (on) { SceneTree._xf_watch.add(this); this._xf_last = this._inside ? this.get_global_transform() : null; }
+    else SceneTree._xf_watch.delete(this);
+  }
+  is_transform_notification_enabled() { return !!this._notify_xf; }
   get_canvas_transform() { return new Transform2D(); }
   get_viewport_transform() { return new Transform2D(); }
   get_global_mouse_position() { return SceneTree.root.get_mouse_position(); }
@@ -496,6 +538,8 @@ export class CanvasItem extends Node {
     this._draw_builtin();
     this._dxf = null;
     if (this._draw) this._draw();
+    this._dxf = null;
+    if (this._s_draw) this._s_draw.emit(); // сигнал draw — после NOTIFICATION_DRAW, как в Godot
     this._dxf = null;
     const c = this._cmds;
     this._cmds = null;

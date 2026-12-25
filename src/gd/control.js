@@ -201,6 +201,8 @@ export class Control extends CanvasItem {
   set_position(v, _keep = false) { this._compute_offsets(new Rect2(v.x, v.y, this._size.x, this._size.y)); this._size_changed(); }
   get size() { return this._size.clone(); }
   set size(v) { this.set_size(v); }
+  // Control.reset_size(): размер -> (0,0), дальше его поднимает минимальный.
+  reset_size() { this.set_size(new Vector2(0, 0)); }
   set_size(v, _keep = false) {
     const mn = this.get_combined_minimum_size();
     const ns = new Vector2(Math.max(v.x, mn.x), Math.max(v.y, mn.y));
@@ -284,6 +286,8 @@ export class Control extends CanvasItem {
   }
   // --- тема
   get theme() { return this._theme; } set theme(t) { this._theme = t; this._propagate_theme_changed(); }
+  // Node.auto_translate_mode (0 INHERIT, 1 ALWAYS, 2 DISABLED) -> auto_translate; наследование не моделируется.
+  get auto_translate_mode() { return this.auto_translate ? 0 : 2; } set auto_translate_mode(v) { this.auto_translate = v !== 2; }
   get theme_type_variation() { return this._theme_type_variation; }
   set theme_type_variation(v) { this._theme_type_variation = v; this._propagate_theme_changed(); }
   _theme_types() {
@@ -570,7 +574,7 @@ export class CenterContainer extends Container {
 }
 
 // ScrollContainer (упрощённо, как нужно карте уровней): вертикальная/горизонтальная прокрутка, перетаскивание
-// пальцем (input.js зовёт _drag_*), колесо мыши, полосы прокрутки не рисуются (в проекте они скрыты).
+// пальцем (input.js: scroll_gui_input/scroll_physics), колесо мыши, полосы прокрутки не рисуются (в проекте они скрыты).
 export const SCROLL_MODE_DISABLED = 0, SCROLL_MODE_AUTO = 1, SCROLL_MODE_SHOW_ALWAYS = 2, SCROLL_MODE_SHOW_NEVER = 3, SCROLL_MODE_RESERVE = 4;
 class ScrollBarStub {
   constructor(sc, vert) { this.sc = sc; this.vert = vert; this.value_changed = new Signal(); this.changed = new Signal(); this.visible = false; }
@@ -592,7 +596,7 @@ export class ScrollContainer extends Container {
     this.horizontal_scroll_mode = SCROLL_MODE_AUTO; this.vertical_scroll_mode = SCROLL_MODE_AUTO;
     this.follow_focus = false; this.scroll_deadzone = 0;
     this._vbar = new ScrollBarStub(this, true); this._hbar = new ScrollBarStub(this, false);
-    this._drag = null; this._vel = new Vector2(); this._inertia = false;
+    this._touch = null; // состояние протаскивания (input.js)
   }
   get_v_scroll_bar() { return this._vbar; }
   get_h_scroll_bar() { return this._hbar; }
@@ -644,23 +648,10 @@ export class ScrollContainer extends Container {
     if (r.position.y < me.position.y) this.scroll_vertical = this._sv - (me.position.y - r.position.y);
     else if (r.end.y > me.end.y) this.scroll_vertical = this._sv + (r.end.y - me.end.y);
   }
-  // Перетаскивание пальцем (вызывает input.js для сенсорного ввода и для мыши с зажатой кнопкой).
-  _drag_begin() { this._drag = { moved: 0 }; this._inertia = false; this._vel = new Vector2(); }
-  _drag_move(rel, dt) {
-    if (!this._drag) return;
-    this._drag.moved += Math.abs(rel.y) + Math.abs(rel.x);
-    if (this.vertical_scroll_mode !== SCROLL_MODE_DISABLED) this.scroll_vertical = this._sv - rel.y;
-    if (this.horizontal_scroll_mode !== SCROLL_MODE_DISABLED) this.scroll_horizontal = this._sh - rel.x;
-    if (dt > 0) this._vel = this._vel.lerp(rel.div(dt), 0.5);
-  }
-  _drag_end() { if (this._drag) { this._drag = null; this._inertia = true; } }
-  _process_internal(delta) {
-    if (!this._inertia) return;
-    // Инерция как в Godot ScrollContainer (затухание скорости).
-    this._vel = this._vel.mul(Math.max(0, 1 - 6 * delta));
-    if (this._vel.length() < 10) { this._inertia = false; return; }
-    if (this.vertical_scroll_mode !== SCROLL_MODE_DISABLED) this.scroll_vertical = this._sv - this._vel.y * delta;
-  }
+  // Протаскивание пальцем и инерция — как ScrollContainer::gui_input / INTERNAL_PHYSICS_PROCESS (input.js ставит
+  // ScrollContainer._physics; здесь без импорта, чтобы не было цикла control.js <-> input.js).
+  _process_internal(delta) { if (this._touch && this._touch.touching && ScrollContainer._physics) ScrollContainer._physics(this, delta); }
+  is_scrolling() { return !!(this._touch && this._touch.touching); }
   _wheel(dy) { this.scroll_vertical = this._sv + dy; }
 }
 

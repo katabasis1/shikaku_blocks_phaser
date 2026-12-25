@@ -28,7 +28,7 @@ export class Resource {
 const _mctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
 const _wcache = new Map();
 export class Font extends Resource {
-  constructor(family = 'NunitoExtraBold', weight = 'normal') {
+  constructor(family = '"Nunito ExtraBold"', weight = 'normal') {
     super(); this.family = family; this.weight = weight; this.ascent = 1.011; this.descent = 0.353;
   }
   css(size) { return `${this.weight} ${size}px ${this.family}`; }
@@ -55,8 +55,8 @@ export class Font extends Resource {
   }
 }
 export const FONTS = {
-  extrabold: new Font('NunitoExtraBold'),
-  black: new Font('NunitoBlack'),
+  extrabold: new Font('"Nunito ExtraBold"'), // имена @font-face из public/index.html
+  black: new Font('"Nunito Black"'),
 };
 FONTS.extrabold.resource_path = 'res://assets/fonts/nunito_extrabold.ttf';
 FONTS.black.resource_path = 'res://assets/fonts/nunito_black.ttf';
