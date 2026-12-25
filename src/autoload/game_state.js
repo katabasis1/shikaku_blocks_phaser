@@ -1,0 +1,432 @@
+// Перенос autoload/game_state.gd. Прогресс, настройки, сохранение (ConfigFile user:// -> Storage/localStorage).
+// Словари с ключом-уровнем (int) — Map: порядок вставки как в Dictionary Godot, ключи — числа.
+import { Signal } from '../core/signal.js';
+import { Storage } from '../core/storage.js';
+import { OS, gdInt, isNum, isDict } from '../core/env.js';
+import { TranslationServer } from '../core/i18n.js';
+import { DailyChallenge } from '../scripts/daily_challenge.js';
+import { Tutorial } from '../scripts/tutorial.js';
+import { AudioServer } from './audio.js';
+import { Analytics } from './analytics.js';
+import { clampi } from '../core/geom.js';
+
+const mapToObj = (m) => { const o = {}; for (const [k, v] of m) o[String(k)] = v; return o; };
+
+export const GameState = {
+  settings_changed: new Signal(),
+  progress_changed: new Signal(),
+  level_completed: new Signal(), // (level, stars, score)
+  daily_completed: new Signal(), // (date_key, streak, stars, score)
+  hint_used: new Signal(), // (level)
+  saved: new Signal(), // (data)
+
+  SAVE_PATH: 'save.cfg',
+  LEADERBOARD_MAX: 1 << 30,
+  SAVE_VERSION: 9,
+  SETTINGS_PATH: 'settings.cfg',
+  BUS_MUSIC: 'Music',
+  BUS_SFX: 'SFX',
+  LANGUAGES: ['ru', 'en', 'tr'],
+  RUSSIAN_SPEAKING: ['ru', 'be', 'kk', 'uk', 'uz'],
+
+  level: 1,
+  total_score: 0,
+  level_stars: new Map(),
+  level_best: new Map(),
+  level_skipped: new Map(),
+  legacy_score: 0,
+  epoch: 0,
+  tutorial: 0,
+  daily_last_date: '',
+  daily_streak: 0,
+  daily_best_streak: 0,
+  daily_last_score: 0,
+  daily_last_stars: 0,
+  daily_frozen: false,
+  leaderboard_sent: new Map(),
+  daily_requested: false,
+  requested_level: 0,
+  hearts_outs: new Map(),
+  music_on: true,
+  sfx_on: true,
+  vibration_on: true,
+  reduce_motion: false,
+  quality_level: 2,
+  review_prompted: false,
+  _mute_reasons: new Map(),
+  _legacy_sound_on: true,
+
+  // _ready
+  init() {
+    GameState.set_language(OS.get_locale_language());
+    GameState.load_game();
+    GameState.load_settings();
+    GameState.apply_audio();
+    if (typeof document !== 'undefined') {
+      // NOTIFICATION_APPLICATION_FOCUS_OUT/IN, PAUSED/RESUMED.
+      document.addEventListener('visibilitychange', () => GameState.set_audio_suspended('focus', document.hidden));
+      window.addEventListener('blur', () => GameState.set_audio_suspended('focus', true));
+      window.addEventListener('focus', () => GameState.set_audio_suspended('focus', false));
+      window.addEventListener('pagehide', () => GameState.set_audio_suspended('focus', true));
+    }
+  },
+  set_language(lang) {
+    let code = String(lang).toLowerCase().slice(0, 2);
+    if (GameState.RUSSIAN_SPEAKING.includes(code)) code = 'ru';
+    else if (!GameState.LANGUAGES.includes(code)) code = 'en';
+    if (TranslationServer.get_locale() !== code) TranslationServer.set_locale(code);
+  },
+
+  complete_level(finished_level, stars, score) {
+    const S = GameState;
+    const gain = Math.max(0, score - S.get_best(finished_level));
+    if (gain > 0) S.level_best.set(finished_level, score);
+    S.level_stars.set(finished_level, Math.max(S.get_stars(finished_level), stars));
+    S.level_skipped.delete(finished_level);
+    if (finished_level >= S.level) S.level = finished_level + 1;
+    S._recount_total();
+    S.save_game();
+    S.level_completed.emit(finished_level, stars, score);
+    return gain;
+  },
+  complete_daily(date_key, stars, score) {
+    const S = GameState;
+    if (!DailyChallenge.is_valid_date(date_key)) return false;
+    let changed = false;
+    if (S.daily_last_date !== date_key) {
+      S.daily_streak = DailyChallenge.next_streak(S.daily_last_date, date_key, S.daily_streak);
+      S.daily_last_date = date_key;
+      S.daily_last_score = Math.max(0, score);
+      S.daily_last_stars = clampi(stars, 0, 3);
+      S.daily_best_streak = Math.max(S.daily_best_streak, S.daily_streak);
+      S.daily_frozen = false;
+      changed = true;
+    } else {
+      if (S.daily_frozen) {
+        S.daily_frozen = false;
+        S.daily_streak += 1;
+        S.daily_best_streak = Math.max(S.daily_best_streak, S.daily_streak);
+        changed = true;
+      }
+      if (score > S.daily_last_score) { S.daily_last_score = score; changed = true; }
+      if (stars > S.daily_last_stars) { S.daily_last_stars = clampi(stars, 0, 3); changed = true; }
+    }
+    if (changed) {
+      S.save_game();
+      S.daily_completed.emit(S.daily_last_date, S.daily_streak, S.daily_last_stars, S.daily_last_score);
+    }
+    return changed;
+  },
+  daily_current_streak(today = '') {
+    const S = GameState;
+    const key = today !== '' ? today : DailyChallenge.current_date_key();
+    if (!DailyChallenge.is_valid_date(key) || !DailyChallenge.is_valid_date(S.daily_last_date)) return 0;
+    const gap = DailyChallenge.day_number(key) - DailyChallenge.day_number(S.daily_last_date);
+    return gap === 0 || gap === 1 ? S.daily_streak : 0;
+  },
+  freezable_streak(today = '', min_streak = 1) {
+    const S = GameState;
+    const key = today !== '' ? today : DailyChallenge.current_date_key();
+    if (!DailyChallenge.is_valid_date(key) || !DailyChallenge.is_valid_date(S.daily_last_date)) return 0;
+    if (DailyChallenge.day_number(key) - DailyChallenge.day_number(S.daily_last_date) !== 2) return 0;
+    if (S.daily_frozen || S.daily_streak < Math.max(1, min_streak)) return 0;
+    return S.daily_streak;
+  },
+  freeze_streak(today = '') {
+    const S = GameState;
+    const key = today !== '' ? today : DailyChallenge.current_date_key();
+    if (S.freezable_streak(key) === 0) return false;
+    S.daily_last_date = DailyChallenge.add_days(key, -1);
+    S.daily_last_score = 0;
+    S.daily_last_stars = 0;
+    S.daily_frozen = true;
+    S.save_game();
+    S.progress_changed.emit();
+    return true;
+  },
+  daily_is_completed(date_key = '') {
+    const key = date_key !== '' ? date_key : DailyChallenge.current_date_key();
+    return DailyChallenge.is_valid_date(key) && GameState.daily_last_date === key;
+  },
+  has_skill(skill) { return (GameState.tutorial & skill) === skill; },
+  learn(skill) {
+    if ((GameState.tutorial & skill) === skill) return;
+    GameState.tutorial |= skill;
+    GameState.save_game();
+    Analytics.tutorial_step(skill);
+  },
+  leaderboard_best(board) { return GameState.leaderboard_sent.get(board) | 0; },
+  note_leaderboard_sent(board, value) {
+    if (board === '' || value <= GameState.leaderboard_best(board)) return false;
+    GameState.leaderboard_sent.set(board, Math.min(value, GameState.LEADERBOARD_MAX));
+    GameState.save_game();
+    return true;
+  },
+  get_stars(for_level) { return GameState.level_stars.get(for_level) | 0; },
+  skip_level(n) {
+    const S = GameState;
+    if (n !== S.level || n < 1) return false;
+    S.level_skipped.set(n, true);
+    S.level = n + 1;
+    S.save_game();
+    S.progress_changed.emit();
+    return true;
+  },
+  is_skipped(n) { return GameState.level_skipped.has(n) && GameState.get_stars(n) === 0; },
+  note_hearts_out(n) {
+    const times = (GameState.hearts_outs.get(n) | 0) + 1;
+    GameState.hearts_outs.set(n, times);
+    return times;
+  },
+  hearts_outs_of(n) { return GameState.hearts_outs.get(n) | 0; },
+  has_progress() {
+    const S = GameState;
+    return S.level > 1 || S.level_stars.size > 0 || S.level_best.size > 0 || S.legacy_score > 0 || S.daily_last_date !== '';
+  },
+  tutorial_done() { return GameState.level > Tutorial.LEVELS; },
+  get_best(for_level) { return GameState.level_best.get(for_level) | 0; },
+  _recount_total() {
+    let sum = GameState.legacy_score;
+    for (const v of GameState.level_best.values()) sum += v | 0;
+    GameState.total_score = sum;
+  },
+
+  // --- Настройки ---
+  set_music(enabled) { GameState.music_on = enabled; GameState._settings_updated(); },
+  set_sfx(enabled) { GameState.sfx_on = enabled; GameState._settings_updated(); },
+  set_vibration(enabled) { GameState.vibration_on = enabled; GameState._settings_updated(); },
+  set_reduce_motion(enabled) { GameState.reduce_motion = enabled; GameState._settings_updated(); },
+  set_quality_level(value) {
+    const v = clampi(value, 0, 2);
+    if (v === GameState.quality_level) return;
+    GameState.quality_level = v;
+    GameState.save_settings();
+  },
+  can_vibrate() { return OS.has_feature('web_android') || OS.has_feature('web_ios'); },
+  _settings_updated() { GameState.apply_audio(); GameState.save_settings(); GameState.settings_changed.emit(); },
+  set_audio_suspended(reason, suspended) {
+    if (suspended) GameState._mute_reasons.set(reason, true); else GameState._mute_reasons.delete(reason);
+    GameState.apply_audio();
+  },
+  is_audio_suspended() { return GameState._mute_reasons.size > 0; },
+  apply_audio() {
+    AudioServer.set_bus_mute('Master', GameState.is_audio_suspended());
+    AudioServer.set_bus_mute(GameState.BUS_MUSIC, !GameState.music_on);
+    AudioServer.set_bus_mute(GameState.BUS_SFX, !GameState.sfx_on);
+  },
+  save_settings() {
+    const S = GameState;
+    if (!Storage.save(S.SETTINGS_PATH, { settings: {
+      music_on: S.music_on, sfx_on: S.sfx_on, vibration_on: S.vibration_on, reduce_motion: S.reduce_motion,
+      quality_level: S.quality_level, review_prompted: S.review_prompted } })) console.warn('Не удалось сохранить настройки');
+  },
+  load_settings() {
+    const S = GameState;
+    const cfg = Storage.load(S.SETTINGS_PATH);
+    const s = cfg && isDict(cfg.settings) ? cfg.settings : null;
+    if (!s) {
+      S.music_on = S._legacy_sound_on;
+      S.sfx_on = S._legacy_sound_on;
+      S.vibration_on = true;
+      S.save_settings();
+      return;
+    }
+    S.music_on = !!(s.music_on ?? true);
+    S.sfx_on = !!(s.sfx_on ?? true);
+    S.vibration_on = !!(s.vibration_on ?? true);
+    S.reduce_motion = !!(s.reduce_motion ?? false) && OS.is_debug_build();
+    S.quality_level = clampi(gdInt(s.quality_level ?? 2), 0, 2);
+    S.review_prompted = !!(s.review_prompted ?? false);
+  },
+
+  // --- Сохранение ---
+  get_save_data() {
+    const S = GameState;
+    return {
+      version: S.SAVE_VERSION,
+      epoch: S.epoch,
+      level: S.level,
+      total_score: S.total_score,
+      legacy_score: S.legacy_score,
+      level_stars: mapToObj(S.level_stars),
+      level_best: mapToObj(S.level_best),
+      level_skipped: [...S.level_skipped.keys()].map((k) => k | 0).sort((a, b) => a - b),
+      tutorial: S.tutorial,
+      daily: { date: S.daily_last_date, streak: S.daily_streak, best_streak: S.daily_best_streak,
+        score: S.daily_last_score, stars: S.daily_last_stars, frozen: S.daily_frozen },
+      leaderboard: mapToObj(S.leaderboard_sent),
+    };
+  },
+  apply_save_data(data) {
+    const S = GameState;
+    const p = S._parse_save(data);
+    S.level = Math.max(1, gdInt(data.level ?? S.level));
+    S.epoch = p.epoch;
+    S.legacy_score = p.legacy;
+    S.level_stars = p.stars;
+    S.level_best = p.best;
+    S.level_skipped = p.skipped;
+    S.tutorial = p.tutorial;
+    S.daily_last_date = p.daily.date;
+    S.daily_streak = p.daily.streak;
+    S.daily_best_streak = p.daily.best_streak;
+    S.daily_last_score = p.daily.score;
+    S.daily_last_stars = p.daily.stars;
+    S.daily_frozen = p.daily.frozen;
+    S.leaderboard_sent = p.sent;
+    S._recount_total();
+    S.progress_changed.emit();
+  },
+  merge_save_data(data) {
+    const S = GameState;
+    if (!isDict(data) || Object.keys(data).length === 0) return false;
+    const p = S._parse_save(data);
+    const sent_changed = S._merge_sent(p.sent);
+    if (p.epoch < S.epoch) {
+      if (sent_changed) S.save_game();
+      return sent_changed;
+    }
+    if (p.epoch > S.epoch) {
+      const keep = new Map(S.leaderboard_sent);
+      S.apply_save_data(data);
+      S.leaderboard_sent = keep;
+      S.save_game();
+      return true;
+    }
+    let changed = sent_changed;
+    const cloud_level = gdInt(data.level ?? 1);
+    if (cloud_level > S.level) { S.level = cloud_level; changed = true; }
+    if (p.legacy > S.legacy_score) { S.legacy_score = p.legacy; changed = true; }
+    if ((p.tutorial | S.tutorial) !== S.tutorial) { S.tutorial |= p.tutorial; changed = true; }
+    for (const [lvl, v] of p.stars) if (v > S.get_stars(lvl)) { S.level_stars.set(lvl, v); changed = true; }
+    for (const [lvl, v] of p.best) if (v > S.get_best(lvl)) { S.level_best.set(lvl, v); changed = true; }
+    changed = S._merge_daily(p.daily) || changed;
+    for (const lvl of p.skipped.keys()) if (!S.level_skipped.has(lvl)) { S.level_skipped.set(lvl, true); changed = true; }
+    for (const lvl of [...S.level_skipped.keys()]) if (S.get_stars(lvl) > 0) { S.level_skipped.delete(lvl); changed = true; }
+    if (changed) { S._recount_total(); S.save_game(); S.progress_changed.emit(); }
+    return changed;
+  },
+  _parse_save(data) {
+    const version = gdInt(data.version ?? 1);
+    let legacy = 0;
+    let best = new Map();
+    if (version >= 3) {
+      legacy = Math.max(0, gdInt(data.legacy_score ?? 0));
+      best = GameState._dict_from_save(data.level_best ?? {}, 1 << 30);
+    } else legacy = Math.max(0, gdInt(data.total_score ?? 0));
+    let skills = 0;
+    if (version >= 5) skills = gdInt(data.tutorial ?? 0) & Tutorial.ALL;
+    else if (gdInt(data.level ?? 1) > Tutorial.GUARD_LEVELS) skills = Tutorial.ALL & ~Tutorial.HEARTS;
+    return {
+      epoch: Math.max(0, gdInt(data.epoch ?? 0)),
+      legacy,
+      stars: GameState._dict_from_save(data.level_stars ?? {}, 3),
+      best,
+      tutorial: skills,
+      daily: GameState._daily_from_save(data.daily ?? {}),
+      sent: GameState._sent_from_save(data.leaderboard ?? {}),
+      skipped: GameState._skipped_from_save(data.level_skipped ?? []),
+    };
+  },
+  _daily_from_save(raw) {
+    if (!isDict(raw)) return { date: '', streak: 0, best_streak: 0, score: 0, stars: 0, frozen: false };
+    let date = String(raw.date ?? '');
+    if (date !== '' && !DailyChallenge.is_valid_date(date)) date = '';
+    return {
+      date,
+      streak: Math.max(0, gdInt(raw.streak ?? 0)),
+      best_streak: Math.max(0, gdInt(raw.best_streak ?? 0)),
+      score: Math.max(0, gdInt(raw.score ?? 0)),
+      stars: clampi(gdInt(raw.stars ?? 0), 0, 3),
+      frozen: date !== '' && typeof raw.frozen === 'boolean' && raw.frozen,
+    };
+  },
+  _sent_from_save(raw) {
+    const res = new Map();
+    if (isDict(raw)) {
+      for (const k in raw) {
+        const v = raw[k];
+        if (k === '' || !isNum(v)) continue;
+        const value = clampi(gdInt(v), 0, GameState.LEADERBOARD_MAX);
+        if (value > 0) res.set(k, value);
+      }
+    }
+    return res;
+  },
+  _merge_sent(cloud) {
+    let changed = false;
+    for (const [board, v] of cloud) if (v > GameState.leaderboard_best(board)) { GameState.leaderboard_sent.set(board, v); changed = true; }
+    return changed;
+  },
+  _merge_daily(cloud) {
+    const S = GameState;
+    const cloud_date = String(cloud.date ?? '');
+    if (cloud_date === '') return false;
+    let changed = false;
+    if (S.daily_last_date === '' || cloud_date > S.daily_last_date) {
+      S.daily_last_date = cloud_date;
+      S.daily_streak = cloud.streak | 0;
+      S.daily_last_score = cloud.score | 0;
+      S.daily_last_stars = cloud.stars | 0;
+      S.daily_frozen = !!cloud.frozen;
+      changed = true;
+    } else if (cloud_date === S.daily_last_date) {
+      if (S.daily_frozen && !cloud.frozen) { S.daily_frozen = false; changed = true; }
+      const streak = cloud.streak | 0, score = cloud.score | 0, stars = cloud.stars | 0;
+      if (streak > S.daily_streak) { S.daily_streak = streak; changed = true; }
+      if (score > S.daily_last_score) { S.daily_last_score = score; changed = true; }
+      if (stars > S.daily_last_stars) { S.daily_last_stars = clampi(stars, 0, 3); changed = true; }
+    }
+    const best = cloud.best_streak | 0;
+    if (best > S.daily_best_streak) { S.daily_best_streak = best; changed = true; }
+    return changed;
+  },
+  _skipped_from_save(raw) {
+    const res = new Map();
+    if (Array.isArray(raw)) for (const v of raw) if (isNum(v) && gdInt(v) >= 1) res.set(gdInt(v), true);
+    return res;
+  },
+  // Ключи сохранения — строки уровней; в Godot int(k) — String.to_int.
+  _dict_from_save(raw, max_value) {
+    const res = new Map();
+    if (isDict(raw)) {
+      for (const k in raw) {
+        const lvl = gdInt(k);
+        if (lvl >= 1) res.set(lvl, clampi(gdInt(raw[k]), 0, max_value));
+      }
+    }
+    return res;
+  },
+  save_game() {
+    const data = GameState.get_save_data();
+    if (!Storage.save(GameState.SAVE_PATH, { progress: data })) console.warn('Не удалось сохранить прогресс');
+    GameState.saved.emit(data);
+  },
+  load_game() {
+    const cfg = Storage.load(GameState.SAVE_PATH);
+    if (!cfg || !isDict(cfg.progress)) return;
+    const data = cfg.progress;
+    GameState._legacy_sound_on = !!(data.sound_on ?? true);
+    GameState.apply_save_data(data);
+  },
+  wipe_progress() { GameState.epoch += 1; GameState.reset_progress(); },
+  reset_progress() {
+    const S = GameState;
+    S.level = 1;
+    S.legacy_score = 0;
+    S.level_stars = new Map();
+    S.level_best = new Map();
+    S.level_skipped = new Map();
+    S.hearts_outs = new Map();
+    S.tutorial = 0;
+    S.daily_last_date = '';
+    S.daily_streak = 0;
+    S.daily_best_streak = 0;
+    S.daily_last_score = 0;
+    S.daily_last_stars = 0;
+    S.daily_frozen = false;
+    S._recount_total();
+    S.save_game();
+    S.progress_changed.emit();
+  },
+};

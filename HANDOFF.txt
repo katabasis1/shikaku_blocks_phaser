@@ -1,0 +1,95 @@
+ПЕРЕНОС «Шикаку: Блоки» (Godot 4.7) -> Phaser. ЖУРНАЛ ДЛЯ СЛЕДУЮЩЕГО АГЕНТА
+=========================================================================
+Задача пользователя (24.12.2026): перенести весь проект https://github.com/katabasis1/shikaku_blocks
+из Godot в Phaser «один в один». Цель — минимальный вес билда и быстрая загрузка.
+Правило пользователя: сохранять в Pod даже мини-шаги (не во /tmp — он пропадает).
+
+ГДЕ ЧТО ЛЕЖИТ (Pod «шикаку», id vlt_3TWTphERPeRwUo, в песочнице /files/pod)
+- source/shikaku_blocks-main.zip — исходник Godot (ветка main, скачан 24.12 через files__upload_from_url
+  https://github.com/katabasis1/shikaku_blocks/archive/refs/heads/main.zip). Распаковка:
+  cd /tmp && mkdir -p src && cd src && unzip -q -o /files/pod/source/shikaku_blocks-main.zip
+- phaser_port/ — новый проект на Phaser (исходники, скрипты сборки, этот журнал).
+
+ОКРУЖЕНИЕ
+- В песочнице НЕТ интернета (allowlist пуст). npm install невозможен. Внешние файлы качать только
+  инструментом files__upload_from_url прямо в /files/pod/... (работает с публичными https).
+- Есть: bun 1.3.14 (бандлер+минификатор), node 24, ffmpeg (mp3/aac/opus/vorbis/webp), imagemagick 6,
+  python3 + fonttools (woff2 писать нельзя: нет brotli; можно WOFF/TTF-субсет), pillow.
+
+ЖУРНАЛ ШАГОВ (новые записи — внизу)
+- [24.12 шаг 0] Pod был пуст. Скачан исходник в source/. Создан этот файл.
+- [24.12 шаг 1] Движок: Phaser 4.2.1 (последний на npm 24.12). Скачаны в Pod:
+  vendor/phaser-4.2.1.tgz, vendor/eventemitter3-5.0.1.tgz (зависимость исходников Phaser).
+  Распаковка: mkdir -p /tmp/vendor/node_modules && cd /tmp/vendor && tar xzf /files/pod/vendor/eventemitter3-5.0.1.tgz
+  && mv package node_modules/eventemitter3 && tar xzf /files/pod/vendor/phaser-4.2.1.tgz && mv package node_modules/phaser
+  Замер: полный dist/phaser.min.js = 1376 КБ (gzip 352 КБ). Своя сборка из src (phaser-core.js, только WebGL, без Canvas-
+  рендера, без отладки) через Bun.build + плагин, заменяющий `typeof WEBGL_RENDERER` и т.п. на true/false
+  (bun --define не умеет ключи с typeof) = 847 КБ (gzip 227 КБ). Скрипт пробы: phaser_port/tools/phaser_build_probe.mjs.
+  Важно: импорт только относительным путём ./node_modules/phaser/src/... (поле exports в package.json закрывает подпути);
+  phaser3spectorjs подменяется пустышкой.
+- [24.12 шаг 2] Ассеты: скрипт phaser_port/tools/build_assets.py (вход — распакованный исходник в /tmp/src/...,
+  выход — phaser_port/public/assets/, уже собрано и лежит в Pod). Итог:
+    icons.webp 255 КБ (атлас 2048x1096, 39 иконок, WebP q80/alpha80; визуально без потерь) + icons.png 266 КБ
+    (запасной, палитра) + icons.json (Phaser JSON Hash; имя кадра = имя файла без .png);
+    sfx.mp3 117 КБ (15 звуков одной дорожкой, моно 64k, тишина 0,25 с между звуками; sfx.json: {имя:[start,dur]});
+    music.webm 448 КБ (Opus 40k constrained) + music.mp3 668 КБ (запасной); музыка грузится лениво, после старта;
+    fonts/nunito_black.woff 16 КБ, nunito_extrabold.woff 17 КБ (субсет кир+лат+тур; woff2 нельзя — нет brotli).
+  Было в Godot: иконки ~1 МБ PNG, звуки ~0,9 МБ WAV, музыка 1 МБ OGG, шрифты 126 КБ + wasm движка ~35 МБ.
+  Идеи на потом (ещё меньше): sfx синтезировать в рантайме (порт tools/make_sfx.py, 616 строк DSP) — минус 117 КБ;
+  атлас ×0,75 — 190 КБ вместо 255.
+  Звук будет своим модулем на Web Audio (шины Master/Music/SFX = GainNode, голоса, pitch = playbackRate), а не
+  Phaser Sound — так точнее повторяется autoload/audio.gd и можно собрать Phaser с FEATURE_SOUND=false.
+- [24.12 шаг 3] Фаза 1 начата. Готово и СВЕРЕНО: src/core/color.js (Color как в Godot), src/core/geom.js (Vector2i/Rect2i
+  -> {x,y}/{x,y,w,h}, idiv, clamp и т.п.), src/scripts/palette.js, level_pack_data.js и lab_levels_data.js (АВТОГЕН:
+  tools/convert_gd_data.py), level_pack.js (get_level -> null вместо {}), level_generator.js (Rng xorshift32 побитово как
+  в Godot), shikaku_solver.js (маски lo/hi вместо int64). Тест tests/levels.test.mjs: 1300/1300 строк эталона
+  tests/expected_levels.txt совпали (md5 1000 уровней, статусы и причины тупиков первых ходов 1–60, 300 процедурных).
+  Запуск: node tests/levels.test.mjs
+- [24.12 шаг 4] Перенесены chapters.js, hearts.js (тест tests/hearts.test.mjs: 1321/1321 строк M и R эталона
+  hearts_expected.txt; строки W/D проверят HeartsPanel.offer_for/after_ad — когда перенесём ui/hearts_panel),
+  daily_challenge.js (уровень дня сверен с Python-формулой; DailyChallenge.now_ms — подмена «сейчас» для тестов).
+- [25.12 шаг 5] Новая сессия. Перенесены tutorial.js, lab_levels.js (get_level/next_after/first_open -> null вместо {}),
+  leaderboard_data.js (display_name: длина в символах Unicode), game_layout.js (Rect2 -> {x,y,w,h}). Проверено вручную.
+- [25.12 шаг 6] juice_config.js — генерируется tools/convert_juice.py (148 чисел, OFF 107, KEEP 41, off_list_errors пуст).
+  Ядро src/core/: signal.js (Signal: connect/once/disconnect/emit), i18n.js (TranslationServer, tr(msgid), fmt() = оператор %),
+  env.js (DEBUG через __DEBUG__, OS.has_feature по UA, Time.get_ticks_msec, gdInt = int() GDScript), storage.js (ConfigFile ->
+  localStorage JSON, ключи 'shikaku_blocks/save.cfg' и '.../settings.cfg', запасной — память), tree.js (Tree: paused,
+  call_deferred/flush_deferred, create_timer, add_process, time_scale — главный цикл должен звать Tree.tick(dt) и flush_deferred()).
+  src/i18n/en.js, tr.js — tools/convert_po.py из locale/*.po (113 строк).
+- [25.12 шаг 7] Автозагрузки src/autoload/: game_state.js (словари-уровни -> Map), audio.js (Web Audio: шины Master/Music/SFX,
+  спрайт sfx.mp3+sfx.json, голоса VOICES c max_polyphony=1, музыка <audio> webm/mp3 через MediaElementSource, приглушение
+  exponentialRamp = линейно в дБ; Audio.init(), await Audio.load_sfx(url,map), Audio.load_music(baseUrl)),
+  analytics.js (window.ShikakuMetrika; ErrorLogger -> window.onerror), ysdk.js + ysdk_glue.js (GLUE_JS дословно,
+  опрос очереди в Tree.add_process). Дымовой тест /tmp пройден (merge_save_data, complete_level, flags).
+  Переход со старого сохранения Godot (IndexedDB /userfs) НЕ делается: прогресс вернётся из облака Яндекса (merge).
+- [25.12 шаг 8] public/index.html — перенос web/shell.html готов (экран загрузки, Метрика, fit холста, window.ShikakuBoot:
+  progress/started/failed/onResize/view, грузит game.js). Сделан прошлым агентом, запись добавлена в начале сессии 3.
+- [25.12 сессия 3] Начата. Распаковка исходника и vendor — как выше. План сессии: tools/build.mjs (сборка game.js),
+  quality/transition, затем UI-кит + шейдеры + сцены (меню -> карта -> игра).
+- [25.12 сессия 3, шаг 9] Архитектура сцен — см. RUNTIME.txt (мини-рантайм «как Godot» в src/gd/).
+  Готово: src/gd/math.js, src/gd/tween.js (проверен), src/gd/node.js. core/signal.js: авто-отключение
+  обработчиков освобождённого узла (ctx._freed) + wait(). core/color.js: from_hsv, h/s/v, blend, add/sub, to_html.
+- [25.12 сессия 4] Начата (агент 4). Распаковка source+vendor в /tmp — как выше. План: src/gd/control.js, text.js, render.js,
+  input.js, scene.js, tools/build.mjs, src/main.js -> первый запуск (меню), затем UI-кит/шейдеры/сцены.
+- [сессия 4] Готовы: src/gd/resources.js (Resource, Font+FONTS, Texture2D, CanvasTexture2D, Image/ImageTexture, Gradient(Texture2D),
+  StyleBox(Flat/Empty), Theme, Shader/ShaderMaterial, load()/preload() через register_res), src/gd/text.js (перенос строк Godot,
+  обрезка «…», растеризация текста на canvas: тень->обводка->заливка), src/gd/control.js (Control: якоря/offsets/grow/min size/
+  тема с цепочкой вариаций; контейнеры Box/VBox/HBox (алгоритм _resort из box_container.cpp), Margin, Panel(Container), Center,
+  Scroll (упрощ.); ColorRect, Panel, TextureRect (все stretch/expand), Label, BaseButton/Button). node.js: _process_internal,
+  CanvasLayer (visible/transform), global_transform обрывается на CanvasLayer.
+- [сессия 4] Готовы: src/gd/scene_data.js (V/C/R/X/S/NP — маркеры, клонируются при instantiate), src/gd/scene.js (PackedScene.instantiate
+  как SceneState::instantiate: тип/скрипт -> свойства (theme_override_*, metadata/*, shader_parameter/*, libraries) -> add_child ->
+  owner/unique names -> группы -> conn; make_tres (Theme из main_theme, Resource со скриптом); Window = корень (size видимой области,
+  _set_size пересчитывает якоря); register_script(path, Class), register_node_type, register_scene_data), src/gd/anim.js
+  (AnimationPlayer/Animation/AnimationLibrary: value-треки, linear/cubic Barry-Goldman, ease transitions, loop). tests/layout.test.mjs — OK.
+- [25.12 сессия 5] Начата (агент 5). Распаковка source+vendor в /tmp — как выше. План: render.js (WebGL2-батчер через
+  Phaser Extern — см. RUNTIME.txt, раздел «Отрисовка»), конвертер шейдеров tools/gdshader2js.py -> src/shaders/*.js,
+  input.js, tools/build.mjs, src/main.js, затем UI-кит и меню.
+- [сессия 5, шаг 10] Шейдеры: tools/gdshader2js.py -> src/shaders/*.js + index.js (АВТОГЕН, 15 шт., sdf.gdshaderinc
+  инлайнится). Обёртка GLSL ES 3.00 — src/gd/shader_prelude.js (UV, COLOR, TIME, TAU…, выход премультиплицирован).
+  Проверка компилятором: vendor/glslang-16.7.0-linux.tar.gz (скачан в Pod) -> node tools/check_shaders.mjs — все 15 OK.
+  РЕШЕНИЕ: рендер — WebGL2 (как и у Godot web, он тоже требует WebGL2). Контекст webgl2 создаём сами и отдаём Phaser
+  (config.context); дерево рисует один Phaser.GameObjects.Extern своим батчером (src/gd/render.js) — шейдеры Godot
+  переносятся без переписывания, порядок/modulate/клипы — как в Godot.
+- [сессия 5, шаг 11] src/gd/viewport.js (SubViewport/ViewportTexture), src/gd/render_geom.js (тесселяция: rect, полилиния,
+  круг, многоугольник с ушной триангуляцией, текстура с плиткой/зеркалом, StyleBoxFlat — порт style_box_flat.cpp).

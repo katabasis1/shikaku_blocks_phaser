@@ -1,0 +1,52 @@
+ПЛАН ПЕРЕНОСА Godot -> Phaser 4 (карта файлов и статусы)
+=========================================================
+Статусы: [ ] не начато, [~] в работе/частично, [x] перенесено (сверено с Godot), [-] не переносится (причина).
+Соглашения кода (phaser_port/src):
+- Обычный JS (ES-модули), без TypeScript; собирает Bun (tools/build.mjs). Структура папок = как в Godot:
+  src/autoload, src/scripts, src/scenes/<game|map|menu|leaders|lab|ui>, src/shaders. Имя файла = имя .gd/.gdshader.
+- Имена классов/констант/методов — как в Godot (snake_case методов сохраняем, чтобы сверять построчно).
+- Vector2i -> {x,y}; Rect2i -> {x,y,w,h} (хелперы в src/core/geom.js); ключи-словари Vector2i -> строка "x,y"
+  (Map сохраняет порядок вставки, как Dictionary Godot — это важно для детерминизма решателя/генератора).
+- 64-битные int GDScript: маски клеток (до 62 клеток) — пара 32-битных (lo/hi) или BigInt; хеши/ГСЧ — Math.imul/BigInt
+  там, где GDScript переполняет 2^53 (см. комментарии в коде).
+- Сохранение: localStorage + Яндекс player data (как в game_state.gd/ysdk.gd), формат ключей — тот же, что в Godot.
+- Тексты: translations/*.po -> src/i18n/*.json (ключ = msgid русского текста, как в Godot tr()).
+
+ФАЗЫ
+ 0. Инфраструктура: сборка Phaser из исходников, конвертер ассетов, оболочка index.html (Яндекс SDK, загрузчик).
+ 1. Чистая логика (без отрисовки) + сверка с tests/expected_levels.txt и tests/hearts_expected.txt.
+ 2. Платформа: main.js, масштабирование (720x1280, expand), Transition, Audio, YSDK, Analytics, Quality.
+ 3. Отрисовка: шейдеры .gdshader -> GLSL ES 1.0 (Phaser 4 Shader / запекание в текстуры), UI-кит (кнопки, плашки,
+    карточки, тени, текст с Nunito), тема main_theme.tres.
+ 4. Сцены: game (поле, блоки, лоток, перетаскивание, подсказки, juice, обучение, победа), ui, menu, map, leaders, lab.
+ 5. Самопроверка, замер веса/скорости, архив для Яндекс Игр.
+
+КАРТА ФАЙЛОВ (Godot -> phaser_port/src)
+ Фаза 0
+ [x] движок Phaser 4.2.1 из src            -> tools/build.mjs (на основе tools/phaser_build_probe.mjs)
+ [x] assets/*                              -> tools/build_assets.py -> public/assets/
+ [ ] web/shell.html                        -> public/index.html
+ Фаза 1 — scripts/
+ [x] palette.gd            [x] level_pack_data.gd   [x] level_pack.gd      [x] shikaku_solver.gd
+ [x] level_generator.gd    [x] chapters.gd          [x] hearts.gd          [x] daily_challenge.gd
+ [x] tutorial.gd           [x] lab_levels_data.gd   [x] lab_levels.gd      [x] leaderboard_data.gd
+ [ ] juice_config.gd       [x] game_layout.gd       [ ] desktop.gd
+ Фаза 2 — autoload/
+ [ ] game_state.gd  [ ] audio.gd(+tscn)  [ ] transition.gd(+tscn)  [ ] ysdk.gd  [ ] analytics.gd  [ ] quality.gd
+ [ ] scripts/quality_governor.gd  [ ] scripts/fps_meter.gd
+ Фаза 3 — shaders/ и UI-кит scripts/
+ [x] sdf.gdshaderinc [x] block [x] board [x] card [x] pill [x] shelf [x] nest [x] check [x] ghost [x] background
+ [x] line_wave [x] win_wave [x] win_rays [x] soft_shadow [x] tex_shadow [x] transition  (АВТОГЕН tools/gdshader2js.py, glslang OK)
+ [ ] candy_button.gd [ ] pill_button.gd [ ] pill_label.gd [ ] candy_card.gd [ ] soft_shadow.gd [ ] tex_shadow.gd
+ [ ] fx.gd [ ] confetti.gd [ ] themes/main_theme.tres
+ Фаза 4 — scenes/
+ game: [ ] game [ ] board [ ] cell [ ] cell_mark [ ] block [ ] tray [ ] drag_controller [ ] hint_controller
+       [ ] hint_spark [ ] hud_header [ ] hearts_bar [ ] juice [ ] line_flash [ ] tutorial_coach [ ] win_backdrop
+       [ ] win_wave [ ] chapter_card
+ ui:   [ ] background [ ] floating_text [ ] hearts_panel [ ] settings_panel [ ] streak_panel [ ] toast
+       [ ] tutorial_hand [ ] win_panel
+ menu: [ ] menu [ ] menu_logo [ ] logo_sparkles      map: [ ] level_map [ ] map_path
+ leaders: [ ] leaders [ ] leader_rows                lab: [ ] lab [ ] lab_row
+ Фаза 5
+ [ ] tests/selftest.gd (выборочно: логика уровней, сердца, раскладка)   [ ] сборка zip для Яндекса
+ [-] tools/*.py (генераторы контента/звука/музыки — их результат уже в ассетах и данных)
