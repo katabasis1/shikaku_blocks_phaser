@@ -1,5 +1,4 @@
-// Tray и DragController (scenes/game/tray.gd, drag_controller.gd) из настоящей сцены игры (game.tscn; game.gd ещё
-// не перенесён — лоток переносим в свой узел, игра — заглушка с board/tray/drag_layer/can_play). Ожидания — selftest:
+// Tray и DragController (scenes/game/tray.gd, drag_controller.gd) из настоящей сцены игры (game.tscn; лоток переносим в свой узел, игра — заглушка с board/tray/drag_layer/can_play). Ожидания — selftest:
 // _test_shelf / _shelf_problem (униформы полки, пустые гнёзда, масштаб блока в гнезде), _breath_run /
 // _tray_at_rest (дыхание: сила, размах, сдвиг фаз, середина гнезда, гаснет от касания, стоит, пока блок держат),
 // Tray.is_activity (_test_juice_intro), _test_juice (возврат по дуге, _arc_normal, пружина и наклон несомого
@@ -28,6 +27,11 @@ import { Board } from '../src/scenes/game/board.js';
 import { Juice } from '../src/scenes/game/juice.js';
 import { Tray } from '../src/scenes/game/tray.js';
 import { DragController } from '../src/scenes/game/drag_controller.js';
+import { register_script as __reg } from '../src/gd/scene.js';
+import { Control as __Control } from '../src/gd/control.js';
+// game.gd уже перенесён (Game, tests/game.test.mjs), а здесь компоненты проверяются отдельно: корень game.tscn —
+// пустой Control без скрипта игры, её место занимает заглушка ниже.
+__reg('res://scenes/game/game.gd', class GameStub extends __Control { static _gd_class = 'Control'; });
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return !!c; };

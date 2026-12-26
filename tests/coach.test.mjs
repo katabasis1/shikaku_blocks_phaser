@@ -1,5 +1,5 @@
 // TutorialCoach (scenes/game/tutorial_coach.gd) с TutorialHand, подписью CoachLabel, Toast, полем и лотком из
-// настоящей сцены игры (game.tscn; game.gd ещё не перенесён — игра здесь заглушка с полями и методами Game, которые
+// настоящей сцены игры (game.tscn; игра здесь заглушка с полями и методами Game, которые
 // зовёт тренер; DragController — заглушка с его сигналами). Ожидания — selftest._test_tutorial (навык, отсчёты,
 // урок уровня 3 — пара чисел, подпись до GUARD_LEVELS), _test_hearts_lesson (текст, задержка, greet), причины
 // rect_issue, уровень 2 (рука с «нажатием» — блок, который встанет только повёрнутым), on_layout_changed, HINT.
@@ -8,7 +8,7 @@ import '../src/scripts_index.js';
 import { load } from '../src/gd/resources.js';
 import { SceneTree } from '../src/gd/node.js';
 import { Window } from '../src/gd/scene.js';
-import { ThemeDB, Control } from '../src/gd/control.js';
+import { ThemeDB, Control, PRESET_TOP_LEFT } from '../src/gd/control.js';
 import { InputEventMouseButton, InputEventMouseMotion, InputEventKey } from '../src/gd/input.js';
 import { Vector2 } from '../src/gd/math.js';
 import { Signal } from '../src/core/signal.js';
@@ -22,6 +22,11 @@ import { LabLevels } from '../src/scripts/lab_levels.js';
 import { Fx } from '../src/scripts/fx.js';
 import { TutorialCoach } from '../src/scenes/game/tutorial_coach.js';
 import { TutorialHand } from '../src/scenes/ui/tutorial_hand.js';
+import { register_script as __reg } from '../src/gd/scene.js';
+import { Control as __Control } from '../src/gd/control.js';
+// game.gd уже перенесён (Game, tests/game.test.mjs), а здесь компоненты проверяются отдельно: корень game.tscn —
+// пустой Control без скрипта игры, её место занимает заглушка ниже.
+__reg('res://scenes/game/game.gd', class GameStub extends __Control { static _gd_class = 'Control'; });
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return !!c; };
@@ -42,7 +47,7 @@ const coach = $('TutorialCoach'), hand = scene.get_node('%TutorialHand'), label 
 const toast = scene.get_node('%Toast'), hint_button = $('Content/ActionsBar/HintButton');
 check(coach instanceof TutorialCoach && hand instanceof TutorialHand, 'скрипты тренера и руки подключены');
 const L = GameLayout.compute(root.size, false);
-const place = (c, r) => { c.set_anchors_preset(Control.PRESET_TOP_LEFT); c.position = new Vector2(r.x, r.y); c.size = new Vector2(r.w, r.h); };
+const place = (c, r) => { c.set_anchors_preset(PRESET_TOP_LEFT); c.position = new Vector2(r.x, r.y); c.size = new Vector2(r.w, r.h); };
 place(board_area, L.board);
 tray.arrange(L.vertical, new Vector2(L.slot.x, L.slot.y), L.separation, L.tray_scale, L.shelf_pad);
 place(tray, L.tray);

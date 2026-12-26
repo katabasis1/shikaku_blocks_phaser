@@ -1,0 +1,952 @@
+// Порт scenes/game/game.gd (class_name Game extends Control): уровень — запуск, HUD, ходы, сердца и ошибки (20.1a),
+// победа, навигация, пауза. Остальное — в компонентах (узлы game.tscn): Tray, DragController, HintController,
+// TutorialCoach, Toast, WinPanel, WinBackdrop, Background. Ввод (_input) и кадры (_process) раздаёт Game: сначала
+// рука, потом перетаскивание. Раскладка (портрет / альбом) — apply_layout по размеру экрана, расчёт в GameLayout.
+// Сердца (20.1a): отмены хода нет. Перед каждым своим ходом ShikakuSolver проверяет, можно ли после него заполнить
+// поле. Нельзя — ошибка: сердце сгорает сразу, блок встаёт на место, трескается и сам возвращается в гнездо
+// (MISTAKE_RETURN). Сердца кончились — окно «Сердца закончились» (HeartsPanel): «Продолжить» за рекламу, бесплатно
+// (раз за попытку), «Заново», «В меню», «Пропустить уровень» (21.3).
+// Отличия от GDScript: прямоугольники GameLayout — простые {x,y,w,h} (здесь переводятся в Rect2: R2), Rect2i ходов —
+// {x,y,w,h}, Vector2i — {x,y}; _on_resized -> _on_game_resized (имя занято Control); NOTIFICATION_TRANSLATION_CHANGED —
+// через TranslationServer.changed; NOTIFICATION_APPLICATION_FOCUS_OUT — через blur окна браузера (как Quality);
+// .bind(session) -> замыкания; Transform2D * Rect2 -> _global_rect (поле не поворачивается).
+import { Control, PRESET_TOP_LEFT } from '../../gd/control.js';
+import { NOTIFICATION_TRANSLATION_CHANGED, NOTIFICATION_APPLICATION_FOCUS_OUT, is_instance_valid } from '../../gd/node.js';
+import { register_script } from '../../gd/scene.js';
+import { Vector2, Rect2, lerpf } from '../../gd/math.js';
+import { InputEventKey, KEY_H } from '../../gd/input.js';
+import { TRANS_CUBIC, EASE_IN, EASE_OUT } from '../../gd/tween.js';
+import { Color } from '../../core/color.js';
+import { TranslationServer, tr, fmt } from '../../core/i18n.js';
+import { Time } from '../../core/env.js';
+import { GameState } from '../../autoload/game_state.js';
+import { Audio } from '../../autoload/audio.js';
+import { YSDK } from '../../autoload/ysdk.js';
+import { Analytics } from '../../autoload/analytics.js';
+import { Transition } from '../../autoload/transition.js';
+import { Chapters } from '../../scripts/chapters.js';
+import { DailyChallenge } from '../../scripts/daily_challenge.js';
+import { Desktop } from '../../scripts/desktop.js';
+import { Fx } from '../../scripts/fx.js';
+import { GameLayout } from '../../scripts/game_layout.js';
+import { Hearts } from '../../scripts/hearts.js';
+import { LabLevels } from '../../scripts/lab_levels.js';
+import { LevelGenerator } from '../../scripts/level_generator.js';
+import { Palette } from '../../scripts/palette.js';
+import { ShikakuSolver } from '../../scripts/shikaku_solver.js';
+import { HeartsPanel } from '../ui/hearts_panel.js';
+import { SettingsPanel } from '../ui/settings_panel.js';
+import { Block } from './block.js';
+import { Tray } from './tray.js';
+import { ChapterCard } from './chapter_card.js';
+
+const MENU_SCENE = 'res://scenes/menu/menu.tscn';
+// level уровня «Лаборатории» (19.3): дальше всех уровней с обучением и страховкой.
+const LAB_LEVEL = 100000;
+const COMBO_WORDS = ['Отлично!', 'Супер!', 'Невероятно!'];
+const COMBO_COLORS = [new Color(0.45, 1.0, 0.7), new Color(1.0, 0.85, 0.3), new Color(1.0, 0.5, 0.9)];
+// Несколько линий за ход: волна по каждой следующей стартует на столько позже, с (14.4).
+const LINE_STAGGER = 0.07;
+// Место над полем под подпись обучения (CoachLabel в BoardArea, уровни со страховкой).
+const COACH_SPACE = 96.0;
+// Победа (13.5b): поле переезжает в layout.win_board, шапка, кнопки, «Осталось блоков» и лоток уезжают за край и
+// гаснут — в портрете шапка вверх, остальное вниз, в альбоме весь столбик вправо. На новом уровне поле сразу на
+// своём месте, а панели возвращаются за WIN_RETURN_TIME.
+const WIN_MOVE_TIME = 0.4, WIN_HIDE_TIME = 0.3, WIN_RETURN_TIME = 0.25;
+const WIN_SLIDE_TOP = 180.0, WIN_SLIDE_BOTTOM = 420.0, WIN_SLIDE_SIDE = 160.0;
+// Окно победы — через столько секунд после последнего хода (14.5).
+const WIN_SHOW_AT = 1.15;
+// Ошибка (20.1a): через MISTAKE_WARN с после хода неверный блок трескается (_play_dead_end).
+const MISTAKE_WARN = 0.45;
+// Неверный блок возвращается в гнездо через столько секунд после хода — после трещины.
+const MISTAKE_RETURN = 0.9;
+
+// Прямоугольник GameLayout ({x,y,w,h}) или Rect2 -> Rect2.
+const R2 = (r) => (r instanceof Rect2 ? r.clone() : new Rect2(r.x, r.y, r.w, r.h));
+
+export class Game extends Control {
+  static _gd_class = 'Control';
+  static MENU_SCENE = MENU_SCENE; static LAB_LEVEL = LAB_LEVEL; static COMBO_WORDS = COMBO_WORDS;
+  static COMBO_COLORS = COMBO_COLORS; static LINE_STAGGER = LINE_STAGGER; static COACH_SPACE = COACH_SPACE;
+  static WIN_MOVE_TIME = WIN_MOVE_TIME; static WIN_HIDE_TIME = WIN_HIDE_TIME; static WIN_RETURN_TIME = WIN_RETURN_TIME;
+  static WIN_SLIDE_TOP = WIN_SLIDE_TOP; static WIN_SLIDE_BOTTOM = WIN_SLIDE_BOTTOM; static WIN_SLIDE_SIDE = WIN_SLIDE_SIDE;
+  static WIN_SHOW_AT = WIN_SHOW_AT; static MISTAKE_WARN = MISTAKE_WARN; static MISTAKE_RETURN = MISTAKE_RETURN;
+
+  constructor() {
+    super();
+    this.level = 1;
+    this.level_data = {};
+    this.daily_mode = false;
+    // «Лаборатория» (19.3): механика и номер уровня (LabLevels); '' — обычная игра.
+    this.lab_mechanic = '';
+    this.lab_index = 0;
+    this.daily_date_key = '';
+    // Сделанные ходы: {slot, block, rect, drawn, points, lines, line_rects, streak_before, power, late_text}.
+    this.moves = [];
+    this.line_streak = 0;
+    this.note_streak = 0;
+    this._last_note_ms = -1000000;
+    this.level_score = 0;
+    this.hearts = new Hearts();
+    this.finished = false;
+    this.paused = false;
+    // Ошибочный ход (20.1a): {block, slot, rect, dead}; null — нет.
+    this._mistake = null;
+    // Номер запуска уровня: ответы рекламы от прежнего запуска игнорируются.
+    this.session = 0;
+    this.landscape = GameLayout.last_landscape;
+    this.layout = {};
+    // Победа: 0 — игровые места, 1 — победные (_apply_win).
+    this.win_board_t = 0.0;
+    this.win_panels_t = 0.0;
+    this._win_tween = null;
+    this.win_at = WIN_SHOW_AT;
+    this._return_tween = null;
+    this._next_pending = false;
+    this._revive_pending = false;
+    this._started = false;
+    this.chapter_card = null;
+    this._card_level = 0;
+    this._blur = null;
+  }
+
+  _ready() {
+    const n = (p) => this.get_node(p);
+    this.board = n('%Board');
+    this.board_area = n('%BoardArea');
+    this.top_bar = n('Content/TopBar');
+    this.actions_bar = n('Content/ActionsBar');
+    this.drag_layer = n('%DragLayer');
+    this.fx_layer = n('%FxLayer');
+    this.tray = n('%Tray');
+    this.toast = n('%Toast');
+    this.header = n('%Header');
+    this.level_label = n('%LevelLabel');
+    this.score_label = n('%ScoreLabel');
+    this.remaining_label = n('%RemainingLabel');
+    this.coach_label = n('%CoachLabel');
+    this.hearts_bar = n('%HeartsBar');
+    this.hint_button = n('%HintButton');
+    this.hint_ad_badge = n('%AdBadge');
+    this.hint_counter = n('%HintCounter');
+    this.hint_count = n('%HintCount');
+    this.pause_button = n('%PauseButton');
+    this.restart_button = n('%RestartButton');
+    this.win_panel = n('%WinPanel');
+    this.win_backdrop = n('%WinBackdrop');
+    this.background = n('%Background');
+    this.pause_panel = n('%PausePanel');
+    this.hearts_panel = n('%HeartsPanel');
+    this.tutorial_hand = n('%TutorialHand');
+    this.drag = n('DragController');
+    this.hints = n('HintController');
+    this.coach = n('TutorialCoach');
+    this.juice = n('Juice');
+
+    this.drag.setup(this);
+    this.hints.setup(this);
+    this.coach.setup(this);
+    this.juice.setup(n('Content'), this.fx_layer);
+    this.drag.dropped.connect((b, i, r) => this._on_dropped(b, i, r), this);
+    this.board.landed.connect((b, r) => this._on_block_landed(b, r), this);
+    this.board_area.resized.connect(() => this._layout_board(), this);
+    this.hint_button.pressed.connect(() => this.hints.request(), this);
+    this.pause_button.pressed.connect(() => this._on_pause_pressed(), this);
+    this.pause_panel.closed.connect(() => this._on_resume(), this);
+    this.pause_panel.home_pressed.connect(() => this._on_home_pressed(), this);
+    this.hearts_panel.continue_pressed.connect(() => this._on_hearts_continue(), this);
+    this.hearts_panel.restart_pressed.connect(() => this._on_restart_pressed(), this);
+    this.hearts_panel.home_pressed.connect(() => this._on_home_pressed(), this);
+    this.hearts_panel.skip_pressed.connect(() => this._on_hearts_skip(), this);
+    this.hearts_bar.puffed.connect((i) => this._on_heart_puffed(i), this);
+    this.hearts_bar.last_heart.connect(() => this._on_last_heart(), this);
+    this.restart_button.pressed.connect(() => this._on_restart_pressed(), this);
+    this.win_panel.next_pressed.connect(() => this._on_next_pressed(), this);
+    this.win_panel.replay_pressed.connect(() => this._on_replay_pressed(), this);
+    Desktop.add_hover_all(this);
+    this.resized.connect(() => this._on_game_resized(), this);
+    TranslationServer.changed.connect(() => this._notification(NOTIFICATION_TRANSLATION_CHANGED), this);
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      this._blur = () => this._notification(NOTIFICATION_APPLICATION_FOCUS_OUT);
+      window.addEventListener('blur', this._blur);
+    }
+    this.chapter_card = new ChapterCard();
+    this.chapter_card.name = 'ChapterCard';
+    this.add_child(this.chapter_card);
+    this.move_child(this.chapter_card, this.drag_layer.get_index());
+    this.apply_layout(this.size);
+    // Первый запуск нового игрока (20.6) приходит сюда мимо меню: игра загружена — LoadingAPI.ready и game_ready.
+    YSDK.loading_ready();
+    Analytics.game_ready();
+    // Одноразовые запросы меню и карты уровней (18.1, 18.2): ежедневная задача или уровень с карты.
+    const open_daily = GameState.daily_requested;
+    const open_level = GameState.requested_level;
+    GameState.daily_requested = false;
+    GameState.requested_level = 0;
+    // «Лаборатория» (19.3, только отладочная сборка): уровень механики с экрана scenes/lab.
+    const open_lab = LabLevels.requested_mechanic;
+    LabLevels.requested_mechanic = '';
+    if (open_lab) this.start_lab(open_lab, LabLevels.requested_index);
+    else if (open_daily) this.start_level(DailyChallenge.current_level(), true);
+    else if (open_level >= 1 && open_level <= GameState.level) this.start_level(open_level);
+    else this.start_level(GameState.level);
+  }
+
+  _exit_tree() {
+    if (this._blur) { window.removeEventListener('blur', this._blur); this._blur = null; }
+    YSDK.gameplay_stop();
+    this._analytics_end('exit'); // ушёл посреди уровня; после победы — ничего
+  }
+
+  start_level(n, is_daily = false) {
+    this._begin_level(n, is_daily, LevelGenerator.generate(n), '', 0);
+  }
+
+  // Уровень «Лаборатории» (19.3): index (1..10) механики mechanic. Нет такого — назад на экран «Лаборатории».
+  start_lab(mechanic, index) {
+    const data = LabLevels.get_level(mechanic, index);
+    if (!data || Object.keys(data).length === 0) {
+      Transition.change_scene(LabLevels.SCENE);
+      return;
+    }
+    this._begin_level(LAB_LEVEL, false, data, mechanic, index);
+  }
+
+  // Запуск уровня n с данными data (LevelPack.decode): обычного, ежедневного или «Лаборатории» (mechanic не '').
+  _begin_level(n, is_daily, data, mechanic, index) {
+    // Метрика (16.1): прошлая попытка не закончилась — выход, пока её ходы на месте.
+    this._analytics_end('exit');
+    if (this._win_tween && this._win_tween.is_valid()) this._win_tween.kill();
+    // Ежедневная задача: дата — та, чей это уровень. Рестарт после полуночи UTC — та же задача и та же дата (18.1f).
+    if (!is_daily) this.daily_date_key = '';
+    else if (!(this.daily_mode && n === this.level && DailyChallenge.is_valid_date(this.daily_date_key))) {
+      this.daily_date_key = DailyChallenge.current_date_key();
+    }
+    this.level = n;
+    this.daily_mode = is_daily;
+    this.lab_mechanic = mechanic;
+    this.lab_index = index;
+    this.session += 1;
+    this.finished = false;
+    this._mistake = null;
+    this.hints.reset();
+    this.juice.reset();
+    this._next_pending = false;
+    this._revive_pending = false;
+    this.hearts_panel.close();
+    if (this.paused) {
+      this.paused = false;
+      this.pause_panel.hide();
+    }
+    this.drag.cancel();
+    this.level_data = data;
+    this.board.setup(this.level_data);
+    this.moves = [];
+    this.line_streak = 0;
+    this._reset_note_streak();
+    this.level_score = 0;
+    // Сердца (20.1a): обычный уровень — с флага hearts_from_level, задача дня — всегда, «Лаборатория» — без предела.
+    this.hearts.reset(Hearts.max_for(n, is_daily, mechanic !== '', YSDK.hearts(), YSDK.hearts_from_level(),
+      YSDK.hearts_challenge()));
+    this.toast.dismiss();
+    this.chapter_card.clear();
+    this.win_panel.hide();
+    this._reset_win();
+    this.tray.setup(this.level_data.pieces);
+    // Тема фона главы (19.5c): обычный уровень — его глава, ежедневная задача и «Лаборатория» — тема главы 1.
+    const own_theme = !is_daily && mechanic === '';
+    this.background.set_chapter_theme(Chapters.theme_of(own_theme ? n : 1), this._started);
+    this._started = true;
+    this.coach.restart(n);
+    // Правило механики над полем (19.5e, Chapters.rule_of): «Лаборатория» — всегда.
+    const rule = mechanic !== '' ? mechanic : Chapters.rule_of(n, data, is_daily, GameState.level);
+    if (rule) this.coach.set_rule(rule);
+    // Начало главы 2 и дальше, ещё не пройденное, — карточка главы над полем (19.5d), один раз за сцену.
+    if (ChapterCard.wanted(n, GameState.level, own_theme, this._card_level)) {
+      this._card_level = n;
+      this.chapter_card.show_chapter(n);
+    }
+    this.update_hud();
+    this.call_deferred('_layout_board');
+    YSDK.gameplay_start();
+    // Метрика (16.1): попытка уровня или задачи дня; «Лаборатория» (отладка) не считается.
+    if (mechanic === '') {
+      const replay = is_daily ? GameState.daily_is_completed(this.daily_date_key) : n < GameState.level;
+      Analytics.run_start(n, is_daily, replay);
+    }
+  }
+
+  // Попытка уровня закончилась без победы (16.1): reason — 'exit' или 'restart'.
+  _analytics_end(reason) {
+    Analytics.run_end(reason, this.moves.length, this._pieces_total(), this._analytics_extra());
+  }
+
+  // Параметры итога попытки для Метрики (20.1e): на уровне с сердцами — hearts «осталось/всего».
+  _analytics_extra() {
+    if (!this.hearts.is_limited()) return {};
+    return { hearts: `${this.hearts.left}/${this.hearts.max_hearts}` };
+  }
+
+  _pieces_total() {
+    const p = this.level_data && this.level_data.pieces;
+    return p ? p.length : 0;
+  }
+
+  // Расставляет узлы под экран screen: портрет или альбом (GameLayout, гистерезис по ширина/высота).
+  apply_layout(screen) {
+    const was = this.landscape;
+    this.landscape = GameLayout.pick(screen, this.landscape);
+    GameLayout.last_landscape = this.landscape;
+    const L = (this.layout = GameLayout.compute(screen, this.landscape));
+    Game._place(this.top_bar, L.top_bar);
+    Game._place(this.board_area, L.board);
+    Game._place(this.actions_bar, L.actions);
+    Game._place(this.remaining_label, this.remaining_rect());
+    this.hearts_bar.row_max = L.hearts_row;
+    this.remaining_label.add_theme_font_size_override('font_size', L.remaining_size);
+    this.header.configure(L.title_size, L.score_size, L.title_y, L.score_y);
+    // Сначала гнёзда нового размера, потом рамка лотка.
+    this.tray.arrange(L.vertical, new Vector2(L.slot.x, L.slot.y), L.separation, L.tray_scale, L.shelf_pad);
+    Game._place(this.tray, L.tray);
+    this.toast.place(L.toast); // по центру места, шириной по тексту
+    this.chapter_card.place(R2(L.board)); // по центру места поля
+    this.win_panel.arrange(L);
+    this._apply_win(); // поле (max_scale, вписать) и, если идёт победа, сдвиг панелей
+    if (this.landscape !== was) this.drag.cancel(); // лоток переехал — несомый блок вернётся в свой слот
+    this.coach.on_layout_changed();
+  }
+
+  // Место плашки «Осталось блоков»: на уровне с сердцами — layout.remaining_hearts, без них — layout.remaining.
+  remaining_rect() {
+    return R2(this.hearts.is_limited() ? this.layout.remaining_hearts : this.layout.remaining);
+  }
+
+  _on_game_resized() {
+    if (this.is_node_ready()) this.apply_layout(this.size);
+  }
+
+  // Узел c — ровно в прямоугольник r (координаты Content, он на весь экран).
+  static _place(c, r) {
+    const q = R2(r);
+    c.set_anchors_preset(PRESET_TOP_LEFT);
+    c.position = q.position;
+    c.size = q.size;
+  }
+
+  // На уровнях со страховкой над полем подпись обучения (CoachLabel): поле ниже и меньше.
+  _layout_board() {
+    const top = this.coach_label.visible ? COACH_SPACE * (1.0 - this.win_board_t) : 0.0;
+    this.board.fit_in(this.board_area.size.sub(new Vector2(0.0, top)));
+    this.board.position = this.board.position.add(new Vector2(0.0, top));
+  }
+
+  // Счёт в шапке: общий счёт и прирост к рекорду уровня (при переигровке — только он).
+  hud_score() {
+    if (this.daily_mode || this.lab_mechanic !== '') return GameState.total_score; // 18.1f, 19.3
+    return GameState.total_score + Math.max(0, this.level_score - GameState.get_best(this.level));
+  }
+
+  update_hud() {
+    if (this.lab_mechanic !== '') { // «Лаборатория» — отладочный экран, подпись без перевода
+      this.header.show_values(this.lab_index, this.hud_score(), LabLevels.header(this.lab_mechanic, this.lab_index));
+    } else {
+      this.header.show_values(this.level, this.hud_score(), this.daily_mode ? tr('ЗАДАЧА ДНЯ') : '');
+    }
+    this.remaining_label.text = fmt(tr('Осталось блоков: %d'), this.tray.remaining_count());
+    this.hearts_bar.show_hearts(this.hearts.left, this.hearts.max_hearts);
+    this.hint_button.disabled = this.finished || this.hearts.is_out();
+    // Значок на подсказке (13.2b): счётчик бесплатных, когда кончились — «реклама», без рекламы — ничего.
+    const free = this.hints.free_left();
+    this.hint_counter.visible = !this.finished && free > 0;
+    this.hint_count.text = String(free);
+    this.hint_ad_badge.visible = !this.finished && free === 0 && this.hints.needs_ad();
+  }
+
+  // --- Ввод ---------------------------------------------------------------------
+
+  _input(event) {
+    // Порядок важен: любое нажатие сначала прячет руку, потом идёт в перетаскивание.
+    this.coach.on_input(event);
+    if (this.chapter_card.is_shown() && ChapterCard.is_press(event)) this.chapter_card.dismiss();
+    if (Tray.is_activity(event)) this.tray.wake(); // лоток перестаёт «дышать» (14.6e)
+    this.drag.handle_input(event);
+  }
+
+  _unhandled_input(event) {
+    if (!(event instanceof InputEventKey) || !event.pressed || event.echo || this.paused || this.hearts_panel.visible) return;
+    // Esc — пауза. Открытое окно паузы само ловит Esc раньше и закрывается.
+    if (event.is_action_pressed('ui_cancel')) {
+      this.get_viewport().set_input_as_handled();
+      this._on_pause_pressed();
+    } else if (Desktop.key_pressed(event, KEY_H)) { // по месту на клавиатуре — в любой раскладке
+      this.get_viewport().set_input_as_handled();
+      this.hints.request();
+    }
+  }
+
+  _notification(what) {
+    // Окно потеряло фокус посреди перетаскивания — возвращаем блок на место.
+    if (what === NOTIFICATION_APPLICATION_FOCUS_OUT && this.is_node_ready()) this.drag.cancel();
+    // Язык сменился — перерисовать тексты, заданные из кода.
+    else if (what === NOTIFICATION_TRANSLATION_CHANGED && this.is_node_ready() && this.level_data && this.level_data.pieces) {
+      this.update_hud();
+      this.coach.show_caption();
+    }
+  }
+
+  _process(delta) {
+    this.drag.follow_pointer();
+    this.coach.tick(delta);
+    this.tray.breathe(delta, this._can_breathe());
+  }
+
+  // Лотку можно «дышать» в простое (14.6e): уровень идёт, окон нет, ошибочный блок не возвращается, блок не держат,
+  // рука не показывает ход, нет шторки, рекламы и скрытой вкладки.
+  _can_breathe() {
+    return this.can_play() && !this.paused && this._mistake == null && !this._next_pending && !this.drag.is_busy()
+      && !this.hints.ad_pending && !this.tutorial_hand.visible && !Transition.is_busy()
+      && !GameState.is_audio_suspended();
+  }
+
+  // --- Ходы -----------------------------------------------------------------------
+
+  // Игрок сам поставил блок перетаскиванием (подсказка ставит через commit_place). Ход заводит в тупик — ошибка
+  // (20.1a, _on_mistake): ход не засчитан, сердце сгорает.
+  _on_dropped(b, i, r) {
+    Analytics.run_move(); // первый свой ход попытки — first_move (16.1); подсказка сюда не идёт
+    const after = this.solve_after(r, b.cells);
+    if (after.status === ShikakuSolver.UNSOLVABLE) {
+      this._on_mistake(b, i, r, after.dead || []); // 20.2: числа без места — причина тупика
+      return;
+    }
+    this.commit_place(b, i, r);
+    this.coach.on_own_move(r);
+  }
+
+  // Ставит блок b из слота i на место r (перетаскивание или подсказка). Подсказка (14.6g): float_time — полёт блока
+  // из гнезда на место (Board.place_block); «+очки» — в миг касания.
+  commit_place(b, i, r, float_time = 0.0) {
+    this.coach.postpone();
+    this.tray.clear_slot(i);
+    this.board.place_block(b, r, float_time); // удар — когда блок долетит: _on_block_landed
+    let points = b.area * 10;
+    const center = this.board.cell_center_global(r);
+    const lines = this.board.completed_lines(r);
+    const streak_before = this.line_streak;
+    this.line_streak = lines.length > 0 ? this.line_streak + 1 : 0;
+    if (lines.length > 0) points += 40 * lines.length * lines.length; // серия — только в эффектах (14.4)
+    this.level_score += points;
+    const floating = float_time > 0.0;
+    if (!floating) Fx.float_text(this.fx_layer, `+${points}`, center, Color.WHITE, 46);
+    const drawn = this.tray.fill_slot(i, 0.12);
+    this.moves.push({ slot: i, block: b, rect: r, drawn, points, lines: lines.length, line_rects: lines,
+      streak_before, power: Block.cfg().combo_power(lines.length, this.line_streak), late_text: floating });
+    this.update_hud();
+    if (this.board.is_full()) this._on_level_complete(floating ? Math.max(0.0, float_time - Block.cfg().land_time) : 0.0);
+    else this._after_move();
+  }
+
+  // Клетки r поля в глобальных координатах (Transform2D * Rect2: поле не поворачивается).
+  _global_rect(r) {
+    const gt = this.board.get_global_transform();
+    const p = gt.xform(new Vector2(r.x * Block.CELL, r.y * Block.CELL));
+    const e = gt.xform(new Vector2((r.x + r.w) * Block.CELL, (r.y + r.h) * Block.CELL));
+    return new Rect2(Math.min(p.x, e.x), Math.min(p.y, e.y), Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+  }
+
+  // Блок долетел до места (Board.landed, 14.2): удар — звук, тряска, пыль. Закрыл линии (14.4) — волна, искры, звук
+  // линии, текст комбо. Последний блок уровня (14.5) — удар победы (_celebrate). Звук (15.1–15.3): у хода с линией
+  // и у последнего блока ноты постановки нет (серия считается).
+  _on_block_landed(b, r) {
+    let m = {};
+    for (let k = this.moves.length - 1; k >= 0; k--) {
+      if (this.moves[k].block === b) { m = this.moves[k]; break; }
+    }
+    const rect = this._global_rect(r);
+    const last = this.finished && this.moves.length > 0 && this.moves[this.moves.length - 1].block === b;
+    const lines = m.line_rects || [];
+    Audio.play(Audio.PLACE, 0.08);
+    this._play_place_note(b.area, last || lines.length > 0);
+    this.juice.landed(rect, { x: r.w, y: r.h }, Palette.color_for(b.area));
+    if (m.late_text) Fx.float_text(this.fx_layer, `+${m.points | 0}`, rect.get_center(), Color.WHITE, 46);
+    if (last) {
+      this._celebrate(r, rect.get_center()); // последний блок: удар победы вместо удара линии (14.5)
+      return;
+    }
+    if (lines.length === 0) return;
+    const power = Math.max(m.power | 0, 0);
+    Audio.play(Audio.LINE, 0.0, Block.cfg().combo_pitch(power));
+    const rects = [];
+    const lengths = [];
+    for (let k = 0; k < lines.length; k++) {
+      this.board.flash_line(lines[k], k * LINE_STAGGER, r, power);
+      rects.push(this._global_rect(lines[k]));
+      lengths.push(Math.max(lines[k].w, lines[k].h));
+    }
+    this.juice.lines(rects, lengths, power);
+    const word = Math.min(power, COMBO_WORDS.length - 1);
+    Fx.combo_text(this.fx_layer, tr(COMBO_WORDS[word]), this.board.cell_center_global(r).add(new Vector2(0, -70)),
+      COMBO_COLORS[word], power);
+  }
+
+  // Нота постановки (15.2): высота — по площади блока и серии постановок (Audio.place_pitch). silent — только серия.
+  _play_place_note(area, silent = false) {
+    const now = Time.get_ticks_msec();
+    if (now - this._last_note_ms <= Math.trunc(Audio.PLACE_STREAK_WINDOW * 1000.0)) this.note_streak += 1;
+    else this.note_streak = 0;
+    this._last_note_ms = now;
+    if (!silent) Audio.play_pitched(Audio.NOTE, Audio.place_pitch(area, this.note_streak));
+  }
+
+  _reset_note_streak() {
+    this.note_streak = 0;
+    this._last_note_ms = -1000000;
+  }
+
+  // Снимает последний засчитанный ход: блок — в свой слот, вытянутый после него — в очередь (отмены у игрока нет).
+  undo_last() {
+    this.coach.postpone();
+    this._reset_note_streak();
+    const m = this.moves.pop();
+    this.level_score = Math.max(0, this.level_score - (m.points | 0));
+    const b = m.block;
+    this.line_streak = m.streak_before | 0;
+    this.board.remove_block(b);
+    b.clear_warn();
+    this.tray.put_back(b, m.slot | 0, !!m.drawn);
+  }
+
+  // Проверка после засчитанного хода: решатель не уложился в лимит и ни один блок лотка никуда не встаёт —
+  // последний ход снимается, без сердца.
+  _after_move() {
+    const s = this.solve(this.placed_rects(), this.remaining_pieces());
+    if (s.status === ShikakuSolver.UNKNOWN && this.tray.is_stuck(this.board)) {
+      this.undo_last();
+      Audio.play(Audio.MISS);
+      this.toast.show_text(tr('Так остальные блоки не поместятся'), 2.5);
+      this.update_hud();
+    }
+  }
+
+  // --- Сердца и ошибки (20.1a) ------------------------------------------------------
+
+  // Можно ходить: уровень идёт и сердца не кончились.
+  can_play() { return !this.finished && !this.hearts.is_out(); }
+
+  // Ошибочный блок ещё на поле — трескается и сейчас вернётся в гнездо.
+  has_mistake() { return this._mistake != null; }
+
+  // Ошибка (20.1a): блок b из гнезда i лёг на место r, после которого поле не заполнить. Сердце сгорает сразу; ход не
+  // засчитан. Через MISTAKE_WARN — трещина (_play_dead_end), через MISTAKE_RETURN — обратно в гнездо. Подпись —
+  // причина (20.2, mistake_text): dead — числа, которым больше негде встать.
+  _on_mistake(b, i, r, dead = []) {
+    this.coach.on_mistake(); // и урок сердец пройден (20.1d)
+    this.flush_mistake();
+    this.tray.clear_slot(i);
+    this.board.place_block(b, r);
+    this._mistake = { block: b, slot: i, rect: r, dead: dead.slice() };
+    this.hearts.lose();
+    // Метрика (20.1e): dead_end; на уровне с сердцами — heart_lost, последнее — hearts_out (сразу, в кадре хода).
+    Analytics.run_dead_end();
+    if (this.hearts.is_limited()) {
+      Analytics.run_heart_lost(this.hearts.left);
+      if (this.hearts.is_out()) {
+        Analytics.run_hearts_out(this.moves.length, this._pieces_total());
+        if (!this.daily_mode && this.lab_mechanic === '') GameState.note_hearts_out(this.level); // 21.3
+      }
+    }
+    this._reset_note_streak();
+    this.line_streak = 0;
+    b.warn(MISTAKE_WARN);
+    const s = this.session;
+    const t = this.create_tween();
+    t.tween_interval(MISTAKE_WARN);
+    t.tween_callback(() => this._play_dead_end(b, s));
+    t.tween_interval(Math.max(MISTAKE_RETURN - MISTAKE_WARN, 0.0));
+    t.tween_callback(() => this._return_mistake(b, s));
+    this.toast.show_text(this.mistake_text(dead.length), 2.5);
+    this.update_hud();
+  }
+
+  // Подпись ошибки (20.2): одно число без места, несколько или ни одного (тупик глубже) — общая.
+  mistake_text(dead_count) {
+    if (dead_count === 1) return tr('Этому числу больше негде встать');
+    if (dead_count > 1) return tr('Этим числам больше негде встать');
+    return tr('Так остальные блоки не поместятся');
+  }
+
+  // Тупик (14.6g), в миг предупреждения неверного блока: звук ошибки, поле темнеет, блок трескается, числа без места
+  // подсвечиваются. Блок уже вернулся или уровень сменился — ничего.
+  _play_dead_end(placed, at_session) {
+    if (at_session !== this.session || !this._mistake || this._mistake.block !== placed || !is_instance_valid(placed)
+      || placed.get_parent() !== this.board.blocks_root) return;
+    Audio.play(Audio.ERROR, 0.0, 1.0);
+    this.board.dim_flash();
+    placed.crack();
+    this.board.alarm_numbers(this._mistake.dead || []);
+  }
+
+  // Таймер ошибки: блок placed всё ещё на поле — вернуть его в гнездо.
+  _return_mistake(placed, at_session) {
+    if (at_session === this.session && this._mistake && this._mistake.block === placed) this.flush_mistake();
+  }
+
+  // Ошибочный блок — сразу в своё гнездо. Сердца кончились — поле встаёт (_on_hearts_out).
+  flush_mistake() {
+    if (this._mistake == null) return;
+    const { block: b, slot: i } = this._mistake;
+    this._mistake = null;
+    if (is_instance_valid(b)) {
+      this.board.remove_block(b);
+      b.clear_warn();
+      this.tray.put_back(b, i, false);
+    }
+    this.update_hud();
+    if (this.hearts.is_out()) this._on_hearts_out();
+  }
+
+  // Сердца кончились: окно «Сердца закончились» (20.1b). Открыта пауза — окно после паузы (_on_resume).
+  _on_hearts_out() {
+    this.drag.cancel();
+    this.coach.postpone();
+    this.update_hud();
+    if (!this.paused) this.open_hearts_panel();
+  }
+
+  open_hearts_panel() {
+    YSDK.gameplay_stop();
+    this.hearts_panel.open(this.hearts_offer(), this.hearts.max_hearts, this.can_offer_skip());
+  }
+
+  // Что предложить в окне (HeartsPanel.offer_for).
+  hearts_offer() {
+    return HeartsPanel.offer_for(this.hearts.can_revive(YSDK.revive_max()), YSDK.is_rewarded_available(),
+      this.hearts.can_continue_free(YSDK.revive_free_on_fail()));
+  }
+
+  // «Пропустить уровень» в окне (21.3, HeartsPanel.skip_offered).
+  can_offer_skip() {
+    const frontier = !this.daily_mode && this.lab_mechanic === '' && this.level === GameState.level;
+    return HeartsPanel.skip_offered(YSDK.skip_level(), frontier, GameState.hearts_outs_of(this.level),
+      YSDK.skip_after_outs(), YSDK.is_rewarded_available());
+  }
+
+  // «Продолжить» в окне: за рекламу — показать её (кнопки окна ждут ответа), без рекламы — бесплатно.
+  _on_hearts_continue() {
+    if (this._revive_pending || this.finished || !this.hearts.is_out()) return;
+    if (this.hearts_panel.offer === HeartsPanel.Offer.AD) {
+      this._revive_pending = true;
+      this.hearts_panel.set_busy(true);
+      const s = this.session;
+      YSDK.show_rewarded((rewarded) => this._on_revive_ad(rewarded, s));
+    } else if (this.hearts_panel.offer === HeartsPanel.Offer.FREE) {
+      this._revive_from_panel(true);
+    }
+  }
+
+  // Реклама за сердце закончилась (HeartsPanel.after_ad).
+  _on_revive_ad(rewarded, at_session) {
+    if (at_session !== this.session) return; // уровень уже перезапущен или сменился
+    this._revive_pending = false;
+    this.hearts_panel.set_busy(false);
+    if (this.finished || !this.hearts.is_out()) return;
+    const A = HeartsPanel.After;
+    const after = HeartsPanel.after_ad(rewarded, YSDK.last_ad_result, this.hearts.can_continue_free(YSDK.revive_free_on_fail()));
+    if (after === A.REVIVE) this._revive_from_panel(false);
+    else if (after === A.FREE) this._revive_from_panel(true);
+    else {
+      Analytics.run_revive(after === A.NOTE_CLOSED ? 'closed' : 'not_shown'); // 20.1e
+      this.hearts_panel.set_offer(this.hearts_offer());
+      this.hearts_panel.set_skip(this.can_offer_skip());
+      if (this.hearts_panel.offer === HeartsPanel.Offer.AD) {
+        this.hearts_panel.set_note(after === A.NOTE_CLOSED ? HeartsPanel.NOTE_CLOSED : HeartsPanel.NOTE_FAILED);
+      }
+    }
+  }
+
+  // «Пропустить уровень» в окне (21.3): реклама за награду, кнопки окна ждут ответа.
+  _on_hearts_skip() {
+    if (this._revive_pending || this.finished || !this.hearts.is_out() || !this.can_offer_skip()) return;
+    this._revive_pending = true;
+    this.hearts_panel.set_busy(true);
+    const s = this.session;
+    YSDK.show_rewarded((rewarded) => this._on_skip_ad(rewarded, s));
+  }
+
+  // Реклама за пропуск закончилась: досмотрел — уровень пропущен; иначе окно остаётся с пояснением.
+  _on_skip_ad(rewarded, at_session) {
+    if (at_session !== this.session) return;
+    this._revive_pending = false;
+    this.hearts_panel.set_busy(false);
+    if (this.finished || !this.hearts.is_out()) return;
+    if (rewarded && this.skip_level()) return;
+    this.hearts_panel.set_skip(this.can_offer_skip());
+    this.hearts_panel.set_note(YSDK.last_ad_result === 'closed' ? HeartsPanel.NOTE_SKIP_CLOSED : HeartsPanel.NOTE_FAILED);
+  }
+
+  // Пропуск уровня (21.3): только новый уровень основного пути; открыт следующий, туда и переход. false — нельзя.
+  skip_level() {
+    if (this.finished || this.daily_mode || this.lab_mechanic !== '' || this.level !== GameState.level) return false;
+    const extra = this._analytics_extra();
+    extra.outs = GameState.hearts_outs_of(this.level);
+    Analytics.run_end('skip', this.moves.length, this._pieces_total(), extra);
+    if (!GameState.skip_level(this.level)) return false;
+    this.hearts_panel.close();
+    this.start_level(GameState.level);
+    return true;
+  }
+
+  // Возрождение из окна: +1 сердце, окно закрывается. Не вышло — окно с новым предложением.
+  _revive_from_panel(free) {
+    if (!this.revive(free)) {
+      this.hearts_panel.set_offer(this.hearts_offer());
+      return;
+    }
+    this.hearts_panel.close();
+    YSDK.gameplay_start();
+  }
+
+  // Возрождение: +1 сердце, поле как есть; звёзд за уровень — 1. Метрика — revive (rewarded / free, 20.1e).
+  revive(free = false) {
+    if (this.finished || !this.hearts.try_revive(YSDK.revive_max(), free, YSDK.revive_free_on_fail())) return false;
+    Analytics.run_revive(free ? 'free' : 'rewarded');
+    this.toast.dismiss();
+    this.update_hud();
+    this.hearts_bar.pop();
+    return true;
+  }
+
+  // Сердце на полосе догорело — «пуф» (HeartsBar.puffed, 20.1c).
+  _on_heart_puffed(_index) { Audio.play(Audio.PUFF); }
+
+  // Осталось последнее сердце из нескольких — тихий удар сердца (HeartsBar.last_heart).
+  _on_last_heart() { Audio.play(Audio.HEARTBEAT, 0.0); }
+
+  // --- Решатель -------------------------------------------------------------------
+
+  solve(placed, pieces) {
+    return ShikakuSolver.run_level(this.level_data, placed, pieces); // механики 19.3 — правила из level_data
+  }
+
+  // Прямоугольники поставленных блоков (без последних skip_last ходов).
+  placed_rects(skip_last = 0) {
+    return this.moves.slice(0, Math.max(0, this.moves.length - skip_last)).map((m) => m.rect);
+  }
+
+  // Размеры ещё не поставленных блоков (очередь и лоток).
+  remaining_pieces() { return this.tray.remaining_cells(); }
+
+  // Ход «блок dims на место r» оставляет поле нерешаемым.
+  leads_to_dead_end(r, dims) { return this.solve_after(r, dims).status === ShikakuSolver.UNSOLVABLE; }
+
+  // Решатель после хода «блок dims на место r» (ход не делается): status и причина тупика dead (20.2).
+  solve_after(r, dims) {
+    const placed = this.placed_rects();
+    placed.push(r);
+    const pieces = this.remaining_pieces().slice();
+    const key = ShikakuSolver.shape_key(dims);
+    for (let k = 0; k < pieces.length; k++) {
+      const pk = ShikakuSolver.shape_key(pieces[k]);
+      if (pk.x === key.x && pk.y === key.y) { pieces.splice(k, 1); break; }
+    }
+    return this.solve(placed, pieces);
+  }
+
+  // --- Победа и навигация -----------------------------------------------------------
+
+  // later — на сколько позже обычного окно победы (последний блок ставит подсказка: его ожидание и вплывание).
+  _on_level_complete(later = 0.0) {
+    this.finished = true;
+    this.win_at = WIN_SHOW_AT + later;
+    this.coach.on_level_complete();
+    this._mistake = null;
+    this.toast.dismiss();
+    this.chapter_card.dismiss();
+    YSDK.gameplay_stop();
+    const stars = this.hearts.stars(this.hints.used); // 20.1a: 3 − ошибки − подсказки, не ниже 1
+    this.level_score += 50 * stars;
+    const earned = this.level_score;
+    // Уровень засчитывается сразу, а не после празднования (выход посреди празднования не теряет прогресс).
+    // gain — на сколько вырос общий счёт (при переигровке только прирост к рекорду).
+    let gain = -1;
+    if (this.daily_mode) {
+      GameState.complete_daily(this.daily_date_key, stars, earned);
+      const extra = this._analytics_extra();
+      extra.streak = GameState.daily_streak;
+      Analytics.run_win(stars, extra);
+    } else if (this.lab_mechanic !== '') {
+      LabLevels.mark_done(this.lab_mechanic, this.lab_index, stars); // «Лаборатория»: только отметка на её экране
+    } else {
+      gain = GameState.complete_level(this.level, stars, earned);
+      Analytics.run_win(stars, this._analytics_extra());
+    }
+    this.level_score = 0;
+    this.update_hud();
+    // Таймлайн празднования — твин узла (уход со сцены его гасит). Окно — по времени, а не по удару.
+    const t = (this._win_tween = this.create_tween());
+    t.tween_interval(this.win_at);
+    t.tween_callback(() => this._show_win(stars, earned, gain));
+    t.tween_method((v) => this._set_win_board_t(v), 0.0, 1.0, WIN_MOVE_TIME).set_trans(TRANS_CUBIC).set_ease(EASE_OUT);
+    t.parallel().tween_method((v) => this._set_win_panels_t(v), 0.0, 1.0, WIN_HIDE_TIME).set_trans(TRANS_CUBIC).set_ease(EASE_IN);
+  }
+
+  // Удар победы (14.5) в миг касания последнего блока r (at — его середина на экране).
+  _celebrate(r, at) {
+    this.juice.event('win', at);
+    this.board.celebrate(r);
+    Audio.play(Audio.WIN, 0.0);
+  }
+
+  _show_win(stars, earned, gain) {
+    if (this._return_tween && this._return_tween.is_valid()) this._return_tween.kill();
+    if (this.daily_mode) this.win_panel.show_daily(stars, earned, GameState.daily_streak);
+    else if (this.lab_mechanic !== '') this.win_panel.show_result(this.lab_index, stars, earned, GameState.total_score);
+    else this.win_panel.show_result(this.level, stars, earned, GameState.total_score, gain, GameState.get_best(this.level));
+    const fr = this._board_frame();
+    this.win_backdrop.play(fr.get_center(), fr.size);
+    this.background.set_win(true);
+  }
+
+  _set_win_board_t(t) {
+    this.win_board_t = t;
+    this._apply_win();
+  }
+
+  _set_win_panels_t(t) {
+    this.win_panels_t = t;
+    this._apply_win();
+  }
+
+  // Места на время победы (и обычные при 0 / 0): BoardArea — между layout.board и layout.win_board, наибольший
+  // масштаб поля — между board_scale и win_board_scale; панели уезжают и гаснут (win_panels_t).
+  _apply_win() {
+    const L = this.layout;
+    const bt = this.win_board_t;
+    const r0 = R2(L.board);
+    const r1 = R2(L.win_board);
+    Game._place(this.board_area, new Rect2(r0.position.lerp(r1.position, bt), r0.size.lerp(r1.size, bt)));
+    this.board.max_scale = lerpf(L.board_scale, L.win_board_scale, bt);
+    const pt = this.win_panels_t;
+    const up = this.landscape ? new Vector2(WIN_SLIDE_SIDE, 0.0) : new Vector2(0.0, -WIN_SLIDE_TOP);
+    const down = this.landscape ? new Vector2(WIN_SLIDE_SIDE, 0.0) : new Vector2(0.0, WIN_SLIDE_BOTTOM);
+    const rem = this.remaining_rect();
+    this.remaining_label.size = rem.size; // между уровнями с сердцами и без место плашки меняется
+    const panels = [[this.top_bar, L.top_bar, up], [this.actions_bar, L.actions, down],
+      [this.remaining_label, rem, down], [this.tray, L.tray, down]];
+    for (const [c, r, shift] of panels) {
+      c.position = R2(r).position.add(shift.mul(pt));
+      c.modulate.a = 1.0 - pt;
+    }
+    this.coach_label.modulate.a = 1.0 - pt;
+    this._layout_board();
+    if (this.win_backdrop.visible) {
+      const fr = this._board_frame();
+      this.win_backdrop.set_center(fr.get_center(), fr.size);
+    }
+  }
+
+  // Рамка поля в координатах WinBackdrop (он на весь экран Game).
+  _board_frame() {
+    const fr = this.board.frame_rect_global();
+    fr.position = fr.position.sub(this.win_backdrop.global_position);
+    return fr;
+  }
+
+  // Новый уровень: лучи и конфетти гаснут, свет фона — обычный, поле сразу на месте, панели возвращаются твином.
+  _reset_win() {
+    this.win_backdrop.stop();
+    this.background.set_win(false);
+    if (this._return_tween && this._return_tween.is_valid()) this._return_tween.kill();
+    this.win_board_t = 0.0;
+    if (this.win_panels_t > 0.0) {
+      this._return_tween = this.create_tween();
+      this._return_tween.tween_method((v) => this._set_win_panels_t(v), this.win_panels_t, 0.0, WIN_RETURN_TIME)
+        .set_trans(TRANS_CUBIC).set_ease(EASE_OUT);
+    }
+    this._apply_win();
+  }
+
+  _on_next_pressed() {
+    if (this._next_pending) return;
+    if (this.daily_mode) {
+      Audio.play(Audio.CLICK);
+      Transition.change_scene(MENU_SCENE);
+      return;
+    }
+    if (this.lab_mechanic !== '') { // «Лаборатория»: следующий её уровень без рекламы, после последнего — её экран
+      Audio.play(Audio.CLICK);
+      const nx = LabLevels.next_after(this.lab_mechanic, this.lab_index);
+      if (!nx) Transition.change_scene(LabLevels.SCENE);
+      else this.start_lab(nx.mechanic, nx.index);
+      return;
+    }
+    // Окно победы остаётся (кнопки выключены) и закрывает поле, пока ждём рекламу.
+    this._next_pending = true;
+    const s = this.session;
+    // После возрождения на этом уровне (20.1b) межстраничной нет — сразу дальше.
+    if (!this.wants_interstitial()) {
+      this.call_deferred(() => this._go_to_next_level(s));
+      return;
+    }
+    // Межстраничная реклама: YSDK сам решает, можно ли (20.5); вне Яндекса — сразу колбэк.
+    YSDK.show_interstitial(() => this._go_to_next_level(s));
+  }
+
+  // Межстраничная на «Далее» после этой попытки: не после возрождения (20.1b).
+  wants_interstitial() { return this.hearts.revives === 0; }
+
+  _go_to_next_level(from_session) {
+    if (from_session !== this.session || this._freed) return;
+    this.start_level(GameState.level);
+  }
+
+  _on_replay_pressed() {
+    if (this._next_pending) return;
+    this._restart_same();
+  }
+
+  _on_restart_pressed() {
+    if (this._next_pending) return;
+    Audio.play(Audio.CLICK);
+    this._analytics_end('restart'); // «Заново» посреди уровня (после победы попытки уже нет — ничего)
+    this._restart_same();
+  }
+
+  // Тот же уровень заново: обычный, ежедневный или «Лаборатории».
+  _restart_same() {
+    if (this.lab_mechanic === '') this.start_level(this.level, this.daily_mode);
+    else this.start_lab(this.lab_mechanic, this.lab_index);
+  }
+
+  // «В меню» из окна паузы (звук клика играет само окно).
+  _on_home_pressed() {
+    if (this._next_pending) return;
+    Transition.change_scene(this.lab_mechanic === '' ? MENU_SCENE : LabLevels.SCENE);
+  }
+
+  // --- Пауза ------------------------------------------------------------------------
+
+  _on_pause_pressed() {
+    if (this.finished || this.paused || this._next_pending || this.hearts_panel.visible) return;
+    Audio.play(Audio.CLICK);
+    this.open_pause();
+  }
+
+  // Окно паузы: настройки звука, «Продолжить», «В меню». GameplayAPI на это время стоит.
+  open_pause() {
+    this.paused = true;
+    this.drag.cancel();
+    this.coach.postpone();
+    YSDK.gameplay_stop();
+    this.pause_panel.open(SettingsPanel.Mode.PAUSE);
+  }
+
+  _on_resume() {
+    this.paused = false;
+    if (this.finished) return;
+    if (this.hearts.is_out()) this.open_hearts_panel(); // сердца кончились, пока пауза была открыта
+    else YSDK.gameplay_start();
+  }
+}
+
+register_script('res://scenes/game/game.gd', Game);

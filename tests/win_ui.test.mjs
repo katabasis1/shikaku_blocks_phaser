@@ -1,5 +1,5 @@
 // Toast (scenes/ui/toast.gd), TutorialHand (scenes/ui/tutorial_hand.gd), Confetti (scripts/confetti.gd) и
-// WinBackdrop (scenes/game/win_backdrop.gd) из настоящей сцены игры (game.tscn; game.gd ещё не перенесён — места
+// WinBackdrop (scenes/game/win_backdrop.gd) из настоящей сцены игры (game.tscn; места
 // берём у GameLayout). Ожидания — selftest._test_toast, _test_win (фон победы), _test_quality (число конфетти).
 import '../src/res_index.js';
 import '../src/scripts_index.js';
@@ -19,6 +19,11 @@ import { Toast } from '../src/scenes/ui/toast.js';
 import { TutorialHand } from '../src/scenes/ui/tutorial_hand.js';
 import { WinBackdrop } from '../src/scenes/game/win_backdrop.js';
 import { Confetti } from '../src/scripts/confetti.js';
+import { register_script as __reg } from '../src/gd/scene.js';
+import { Control as __Control } from '../src/gd/control.js';
+// game.gd уже перенесён (Game, tests/game.test.mjs), а здесь компоненты проверяются отдельно: корень game.tscn —
+// пустой Control без скрипта игры, её место занимает заглушка ниже.
+__reg('res://scenes/game/game.gd', class GameStub extends __Control { static _gd_class = 'Control'; });
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return c; };

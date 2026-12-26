@@ -1,5 +1,5 @@
 // HintController, HintSpark (scenes/game/hint_controller.gd, hint_spark.gd), Fx (scripts/fx.gd) и FloatingText
-// (scenes/ui/floating_text.gd) в настоящей сцене игры (game.tscn; game.gd ещё не перенесён — игра здесь заглушка
+// (scenes/ui/floating_text.gd) в настоящей сцене игры (game.tscn; игра здесь заглушка
 // с теми полями и методами Game, которые нужны подсказке: commit_place / undo_last / удар — как в game.gd, без
 // линий, звука и победы). Ожидания — selftest: _test_juice_dead_hint (hint_float_time), _hint_run (обычно и
 // «Меньше движения»), _hint_sliding_run, _hint_undo_run, след искры по качеству (_test_quality), _test_stale_ads,
@@ -36,6 +36,11 @@ import { Tray } from '../src/scenes/game/tray.js';
 import { HintController } from '../src/scenes/game/hint_controller.js';
 import { HintSpark } from '../src/scenes/game/hint_spark.js';
 import { FloatingText } from '../src/scenes/ui/floating_text.js';
+import { register_script as __reg } from '../src/gd/scene.js';
+import { Control as __Control } from '../src/gd/control.js';
+// game.gd уже перенесён (Game, tests/game.test.mjs), а здесь компоненты проверяются отдельно: корень game.tscn —
+// пустой Control без скрипта игры, её место занимает заглушка ниже.
+__reg('res://scenes/game/game.gd', class GameStub extends __Control { static _gd_class = 'Control'; });
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return !!c; };

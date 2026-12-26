@@ -263,3 +263,19 @@
   24 теста зелёные, сборка: game.js 1224 КБ (gzip 344 КБ).
   Осталось в сцене игры: chapter_card.gd, win_panel.gd, game.gd (последним; после него — повторить _test_tutorial,
   _hint_run и _test_toast на настоящей Game). Потом map (level_map, map_path), leaders, lab, main_theme.tres.
+- [26.12 сессия 16] Продолжение в том же Pod. Найдено в Pod от конца сессии 15 (в плане не отмечено): scenes/game/chapter_card.js
+  (ChapterCard: wanted/is_press/place/show_chapter/dismiss/clear, рисунок по map_path) и scenes/ui/win_panel.js (WinPanel) —
+  оба сверены и проверены tests/win_panel.test.mjs (113 ok). Отмечены [x].
+- [26.12 сессия 16] Перенесён scenes/game/game.gd -> scenes/game/game.js (Game, 950 строк), подключён в scripts_index.js.
+  Отличия: прямоугольники GameLayout {x,y,w,h} -> Rect2 через R2(); Rect2i ходов — {x,y,w,h}; _on_resized ->
+  _on_game_resized; Transform2D*Rect2 -> _global_rect(); FOCUS_OUT — через window blur (снимается в _exit_tree);
+  перевод — TranslationServer.changed; _mistake {} -> null.
+  Тесты coach/hint/tray/win_ui проверяют компоненты отдельно: в них game.gd перерегистрирован пустой заглушкой GameStub
+  (иначе настоящая Game подключает сигналы второй раз). Новый tests/game.test.mjs (120 ok) — настоящая Game: старт L1,
+  места GameLayout в портрете/альбоме, подпись обучения над полем, тупиковые ходы (трещина через MISTAKE_WARN, возврат через
+  MISTAKE_RETURN, подсказка после ошибки), прохождение подсказками L1/4/12/61 и засчитывание, переигровка без накрутки,
+  победа (_test_win_flow: лучи, окно, места, смена раскладки посреди победы, «Далее» ждёт рекламу), сердца кончились
+  (окно, бесплатное «Продолжить», звёзд 1, без межстраничной), пауза (Esc, окно сердец после паузы), ход и undo_last,
+  карточка главы один раз за сцену, задача дня, «Лаборатория», run_end restart с сердцами.
+  26 тестов зелёные, сборка: game.js 1263 КБ (gzip 356 КБ). В браузере не смотрели.
+  Дальше: map (level_map, map_path), leaders (leaders, leader_rows), lab (lab, lab_row), themes/main_theme.tres.
