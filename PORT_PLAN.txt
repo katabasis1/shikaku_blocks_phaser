@@ -45,7 +45,7 @@
        [x] win_wave [x] chapter_card
  ui:   [x] background [x] floating_text [x] hearts_panel [x] settings_panel [x] streak_panel [x] toast
        [x] tutorial_hand [x] win_panel
- menu: [x] menu [x] menu_logo [x] logo_sparkles      map: [ ] level_map [ ] map_path
+ menu: [x] menu [x] menu_logo [x] logo_sparkles      map: [x] level_map [x] map_path
  leaders: [ ] leaders [ ] leader_rows                lab: [ ] lab [ ] lab_row
  Фаза 5
  [ ] tests/selftest.gd (выборочно: логика уровней, сердца, раскладка)   [ ] сборка zip для Яндекса

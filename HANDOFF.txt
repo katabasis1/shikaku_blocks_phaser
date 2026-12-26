@@ -279,3 +279,17 @@
   карточка главы один раз за сцену, задача дня, «Лаборатория», run_end restart с сердцами.
   26 тестов зелёные, сборка: game.js 1263 КБ (gzip 356 КБ). В браузере не смотрели.
   Дальше: map (level_map, map_path), leaders (leaders, leader_rows), lab (lab, lab_row), themes/main_theme.tres.
+- [26.12 сессия 17] Перенесены scenes/map/map_path.gd -> scenes/map/map_path.js (MapPath) и scenes/map/level_map.gd ->
+  scenes/map/level_map.js (LevelMap), оба в scripts_index.js. В gd/control.js добавлен Control.get_parent_area_size().
+  Отличия MapPath: State — объект {LOCKED, PASSED, CURRENT}; visible_range -> {x: нижний, y: верхний}; stars/skipped — Map;
+  draw_style_box хранит стиль по ссылке, поэтому у тени, губы и лица каждой плашки главы свои StyleBoxFlat (_boxes(), на
+  кадр), а не один _banner_box, как в GDScript; картинки (PASSED_TEX, CURRENT_TEX…) — геттеры на preload.
+  Отличия LevelMap: _on_resized -> _on_map_resized; await process_frame -> SceneTree.next_frame(); перевод —
+  TranslationServer.changed.
+  Новый tests/map.test.mjs (45 ok) — настоящая level_map.tscn: _test_level_map (волна, касание, состояния, картинки,
+  фокус FOCUS_AT, видимые уровни, дрожь закрытого, мышь: щелчок / протаскивание / туда-обратно, курсор, пульс и «Меньше
+  движения», альбом, новый игрок) и карта из _test_chapters (rise / level_below, плашка главы 2, текст на ru/en/tr, тема
+  фона посреди экрана); сверх: рисуется только видимое окно, отдельные стили плашки, пропущенный уровень (21.3), Esc /
+  Enter / «домой», переигровка, перевод счёта.
+  27 тестов зелёные, сборка: game.js 1275 КБ (gzip 360 КБ). В браузере не смотрели (прокрутка пальцем/колесом — тоже).
+  Дальше: leaders (leaders, leader_rows), lab (lab, lab_row), themes/main_theme.tres.

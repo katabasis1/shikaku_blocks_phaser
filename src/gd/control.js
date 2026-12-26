@@ -102,6 +102,8 @@ export class Control extends CanvasItem {
     if (p) return new Rect2(0, 0, p._size.x, p._size.y);
     return SceneTree.root ? SceneTree.root.get_visible_rect() : new Rect2();
   }
+  // Control::get_parent_area_size — размер родителя-Control (иначе видимой области окна).
+  get_parent_area_size() { return this.get_parent_anchorable_rect().size.clone(); }
   _parent_control() {
     if (this.top_level) return null;
     const p = this._parent;
