@@ -53,6 +53,15 @@ export class Vector2 {
 }
 export const V = (x = 0, y = x) => new Vector2(x, y);
 
+// Vector3 Godot — только хранение и сравнение (HeartsBar.heart_state и т.п.).
+export class Vector3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  clone() { return new Vector3(this.x, this.y, this.z); }
+  equals(v) { return v != null && this.x === v.x && this.y === v.y && this.z === v.z; }
+  is_equal_approx(v) { return is_equal_approx(this.x, v.x) && is_equal_approx(this.y, v.y) && is_equal_approx(this.z, v.z); }
+  toString() { return `(${this.x}, ${this.y}, ${this.z})`; }
+}
+
 export class Rect2 {
   constructor(x = 0, y = 0, w = 0, h = 0) {
     if (x instanceof Vector2) { this.position = x.clone(); this.size = y instanceof Vector2 ? y.clone() : new Vector2(); } else {
