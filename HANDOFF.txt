@@ -327,3 +327,16 @@
   Тесты hearts/levels читают ожидания из /tmp/src/shikaku_blocks-main (распаковать source/shikaku_blocks-main.zip).
   28 тестов зелёные + smoke OK (debug и release). Сборка: game.js 1287 КБ (gzip 364 КБ).
   Дальше: вид в браузере глазами (WebGL — первый настоящий прогон шейдеров/батчера), затем selftest, zip для Яндекса.
+- [26.12 сессия 20] ИКОНКИ БЕЗ ПОТЕРЬ И С MIPMAP (жалоба: «артефакты сжатия, в Godot края гладкие»).
+  Было: атлас icons.webp q80 (alpha_quality 80) и icons.png с палитрой 256 цветов — оба с потерями; текстура без
+  mipmap, texture_filter узлов не учитывался. В Godot иконки импортированы Lossless (compress/mode=0) с mipmaps, а
+  кнопки/иконки стоят с texture_filter = 4 (LINEAR_WITH_MIPMAPS): уменьшенные 128–256 px иконки сглаживаются.
+  Стало: tools/build_assets.py пишет атлас без потерь (WebP lossless + PNG truecolor), кадры выровнены по 32 px с
+  пустыми полосами 32 px — до 1/32 масштаба mipmap соседей не смешивает (атлас 2048×1280, webp 1,04 МБ вместо 0,25).
+  Пиксели атласа совпадают с assets/icons/*.png (сверено с учётом альфы). render.js: у картинок строится цепочка
+  mipmap (_tex_mipped), фильтр текстуры остаётся LINEAR; узлам с унаследованным texture_filter >= 3 — сэмплер
+  smp_mip (LINEAR_MIPMAP_LINEAR); после кадра bindSampler(0, null) — блок 0 общий с Phaser. sampler_tex (кадр как
+  uniform шейдера) грузится из картинки напрямую через UNPACK_SKIP_*, без canvas 2D (там альфа-умножение портило
+  полупрозрачные края). smoke_boot считает отрисовки с mipmap и проверяет сброс сэмплера.
+  Пересобрать атлас: python3 tools/build_assets.py <исходник Godot> atlas.
+  Тексты игры для сокращения — документ Pod «Тексты игры.md» (ждём решения, что убрать).

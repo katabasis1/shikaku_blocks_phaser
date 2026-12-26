@@ -2,7 +2,8 @@
 """Конвертер ассетов Godot -> веб (минимальный вес).
 Вход:  распакованный исходник Godot (по умолчанию /tmp/src/shikaku_blocks-main).
 Выход: phaser_port/public/assets/ (этот каталог целиком копируется в билд).
- - icons.webp + icons.png (запасной) + icons.json — один атлас всех assets/icons/*.png (полка, без поворотов);
+ - icons.webp + icons.png (запасной) + icons.json — один атлас всех assets/icons/*.png, без потерь (полка, кадры
+   выровнены по 32 px с пустыми полосами — под mipmap);
  - sfx.mp3 + sfx.json — все звуки одной дорожкой (моно), между звуками тишина GAP; json: {имя: [start, dur]};
  - music.webm (Opus) + music.mp3 (запасной) — фоновая музыка;
  - fonts/*.woff — субсеты Nunito (кириллица+латиница+турецкие+знаки).
@@ -25,25 +26,25 @@ def build_atlas():
     files = sorted(glob.glob(os.path.join(SRC, 'assets/icons/*.png')))
     ims = [(os.path.splitext(os.path.basename(f))[0], Image.open(f).convert('RGBA')) for f in files]
     ims.sort(key=lambda t: (-t[1].height, -t[1].width, t[0]))
-    W = 2048; PAD = 2
+    # Кадры выровнены по ALIGN px и разделены пустой полосой ALIGN px: атлас рисуется с mipmap (как Godot:
+    # mipmaps/generate=true, texture_filter LINEAR_WITH_MIPMAPS), и до уровня log2(ALIGN) соседние иконки не смешиваются.
+    W = 2048; ALIGN = 32
+    up = lambda v: (v + ALIGN - 1) // ALIGN * ALIGN
     x = y = 0; row_h = 0; frames = {}
     for name, im in ims:
         w, h = im.size
-        if x + w + PAD > W:
-            x = 0; y += row_h + PAD; row_h = 0
+        if x + w > W:
+            x = 0; y = up(y + row_h + ALIGN); row_h = 0
         frames[name] = (x, y, w, h)
-        x += w + PAD; row_h = max(row_h, h)
-    H = y + row_h
-    H2 = 1
-    while H2 < H: H2 *= 2
-    atlas = Image.new('RGBA', (W, H2), (0, 0, 0, 0))
+        x = up(x + w + ALIGN); row_h = max(row_h, h)
+    H = up(y + row_h)
+    atlas = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     for name, im in ims:
         fx, fy, w, h = frames[name]
         atlas.paste(im, (fx, fy))
-    atlas = atlas.crop((0, 0, W, H))
-    atlas.save(os.path.join(OUT, 'icons.webp'), 'WEBP', quality=80, method=6, alpha_quality=80)
-    # запасной PNG (браузер без WebP): палитра 256 цветов
-    atlas.quantize(256, method=Image.Quantize.FASTOCTREE).save(os.path.join(OUT, 'icons.png'), 'PNG', optimize=True)
+    # Без потерь: Godot импортирует иконки как Lossless (compress/mode=0). WebP lossless + PNG truecolor (запасной).
+    atlas.save(os.path.join(OUT, 'icons.webp'), 'WEBP', lossless=True, quality=100, method=6, exact=True)
+    atlas.save(os.path.join(OUT, 'icons.png'), 'PNG', optimize=True)
     # формат Phaser JSON Hash
     data = {'frames': {n: {'frame': {'x': f[0], 'y': f[1], 'w': f[2], 'h': f[3]}, 'rotated': False, 'trimmed': False,
                            'spriteSourceSize': {'x': 0, 'y': 0, 'w': f[2], 'h': f[3]}, 'sourceSize': {'w': f[2], 'h': f[3]}}

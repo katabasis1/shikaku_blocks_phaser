@@ -15,6 +15,8 @@ import * as G from './render_geom.js';
 
 const F = 10, MAXV = 65532;
 const WHITE_TI = { u0: 0, v0: 0, u1: 1, v1: 1, w: 1, h: 1 };
+// CanvasItem.TextureFilter Godot: 0 — как у родителя, 2 — LINEAR, 3..6 — *_WITH_MIPMAPS (NEAREST/LINEAR, анизотропные).
+const TF_LINEAR = 2, TF_NEAREST_MIPMAPS = 3;
 
 export class Renderer {
   constructor(gl) {
@@ -57,6 +59,14 @@ export class Renderer {
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, S, 24);
     gl.bindVertexArray(null);
     this.white = this._tex_from(null);
+    // Mipmap для картинок (атлас иконок): у текстуры свой фильтр LINEAR, а узлам с texture_filter *_WITH_MIPMAPS
+    // (Godot: TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, иконки 128–256 px в кнопках 28–60 px) — объект-сэмплер с mipmap.
+    this.mipped = new WeakSet();
+    this.smp_mip = gl.createSampler();
+    gl.samplerParameteri(this.smp_mip, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.samplerParameteri(this.smp_mip, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.samplerParameteri(this.smp_mip, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.samplerParameteri(this.smp_mip, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.def = this._program('__default', FRAG_DEFAULT, null);
     this.nv = 0; this.ni = 0;
     this.cur = null; // текущее состояние батча
@@ -73,6 +83,13 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (mip && src) gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
+  }
+  // Картинка с готовой цепочкой mipmap, но фильтром LINEAR (mipmap включает только smp_mip).
+  _tex_mipped(src) {
+    const gl = this.gl, t = this._tex_from(src);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this.mipped.add(t);
     return t;
   }
   _reupload(t, src) {
@@ -99,7 +116,7 @@ export class Renderer {
     }
     const im = this.images.get(t.key);
     if (!im) return { gl: this.white, ...WHITE_TI, w: t.get_width() || 1, h: t.get_height() || 1 };
-    if (!im.gl) im.gl = this._tex_from(im.src);
+    if (!im.gl) im.gl = this._tex_mipped(im.src);
     const fr = t.frame != null && im.frames ? im.frames[t.frame] : null;
     if (!fr) return { gl: im.gl, u0: 0, v0: 0, u1: 1, v1: 1, w: im.w, h: im.h };
     return { gl: im.gl, u0: fr.x / im.w, v0: fr.y / im.h, u1: (fr.x + fr.w) / im.w, v1: (fr.y + fr.h) / im.h, w: fr.w, h: fr.h };
@@ -113,10 +130,25 @@ export class Renderer {
     const im = this.images.get(t.key);
     if (!im) return { gl: this.white, w: 1, h: 1 };
     const fr = t.frame != null && im.frames ? im.frames[t.frame] : { x: 0, y: 0, w: im.w, h: im.h };
-    const cv = document.createElement('canvas');
-    cv.width = fr.w; cv.height = fr.h;
-    cv.getContext('2d').drawImage(im.src, fr.x, fr.y, fr.w, fr.h, 0, 0, fr.w, fr.h);
-    e = { gl: this._tex_from(cv, mip), w: fr.w, h: fr.h };
+    // Кадр грузится из картинки напрямую (WebGL2 UNPACK_SKIP_*), без промежуточного canvas 2D: тот хранит цвет
+    // умноженным на альфу, и на полупрозрачных краях иконки терялась точность (ступеньки по контуру).
+    const gl = this.gl, tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, im.w);
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, fr.x);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, fr.y);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fr.w, fr.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, im.src);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+    e = { gl: tex, w: fr.w, h: fr.h };
     this.stex.set(t, e);
     return e;
   }
@@ -154,11 +186,11 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------------ батч
-  _state(prog, tex, ti, mat, clip, blend) {
+  _state(prog, tex, ti, mat, clip, blend, mip = false) {
     const c = this.cur;
-    if (c && c.prog === prog && c.tex === tex && c.mat === mat && c.blend === blend && clip_eq(c.clip, clip)) return;
+    if (c && c.prog === prog && c.tex === tex && c.mat === mat && c.blend === blend && c.mip === mip && clip_eq(c.clip, clip)) return;
     this.flush();
-    this.cur = { prog, tex, ti, mat, clip, blend };
+    this.cur = { prog, tex, ti, mat, clip, blend, mip };
   }
   flush() {
     const c = this.cur;
@@ -169,6 +201,7 @@ export class Renderer {
     gl.uniformMatrix3fv(u.u_proj, false, this.proj);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, c.tex);
+    gl.bindSampler(0, c.mip ? this.smp_mip : null);
     if (u.TEXTURE) gl.uniform1i(u.TEXTURE, 0);
     if (c.prog.def) this._uniforms(c.prog, c.mat, c.ti);
     if (c.clip) {
@@ -280,7 +313,8 @@ export class Renderer {
   _collect_canvas(root_children, base_xf, list) {
     const ents = [];
     const ident = [1, 1, 1, 1];
-    const visit = (n, xf, mod, z, clip, mat) => {
+    // tf — унаследованный texture_filter (0 = как у родителя; у корня холста — LINEAR, как в проекте Godot).
+    const visit = (n, xf, mod, z, clip, mat, tf = TF_LINEAR) => {
       if (n instanceof CanvasLayer) { if (n._visible) list.push(n); return; }
       if (n instanceof SubViewport) { this.vps.push(n); return; }
       if (!(n instanceof CanvasItem)) {
@@ -288,6 +322,7 @@ export class Renderer {
         for (const c of n._all_children()) visit(c, base_xf, ident, 0, null, null);
         return;
       }
+      const ntf = n.texture_filter || tf;
       if (!n._visible) return;
       let pxf = xf, pmod = mod, pz = z, pclip = clip;
       if (n.top_level) { pxf = base_xf; pmod = ident; pz = 0; pclip = null; }
@@ -300,10 +335,11 @@ export class Renderer {
       let cclip = pclip;
       if (n instanceof Control && n.clip_contents) cclip = isect(pclip, aabb(gx, 0, 0, n._size.x, n._size.y));
       const ch = n._all_children();
-      for (const c of ch) if (c instanceof CanvasItem && c.show_behind_parent) visit(c, gx, m4, gz, cclip, mt);
+      for (const c of ch) if (c instanceof CanvasItem && c.show_behind_parent) visit(c, gx, m4, gz, cclip, mt, ntf);
       const sm = n._self_modulate;
-      ents.push({ n, xf: gx, mc: [m4[0] * sm.r, m4[1] * sm.g, m4[2] * sm.b, m4[3] * sm.a], z: gz, clip: cclip, mat: mt, o: ents.length });
-      for (const c of ch) if (!(c instanceof CanvasItem && c.show_behind_parent)) visit(c, gx, m4, gz, cclip, mt);
+      ents.push({ n, xf: gx, mc: [m4[0] * sm.r, m4[1] * sm.g, m4[2] * sm.b, m4[3] * sm.a], z: gz, clip: cclip, mat: mt, o: ents.length,
+        mip: ntf >= TF_NEAREST_MIPMAPS });
+      for (const c of ch) if (!(c instanceof CanvasItem && c.show_behind_parent)) visit(c, gx, m4, gz, cclip, mt, ntf);
     };
     for (const c of root_children) visit(c, base_xf, ident, 0, null, null);
     ents.sort((a, b) => a.z - b.z || a.o - b.o);
@@ -330,7 +366,7 @@ export class Renderer {
           continue;
         }
         const ti = this.texinfo(p.tex);
-        this._state(prog, ti.gl, ti, sm, e.clip, blend);
+        this._state(prog, ti.gl, ti, sm, e.clip, blend, e.mip && this.mipped.has(ti.gl));
         this._emit(p, e.xf, e.mc);
       }
     }
@@ -351,6 +387,7 @@ export class Renderer {
     for (const c of all) this._draw_ents(c.ents);
     this.flush();
     this.cur = null;
+    this.gl.bindSampler(0, null); // блок 0 общий с Phaser: его текстуры — со своими фильтрами
   }
 
   // ------------------------------------------------------------------ кадр

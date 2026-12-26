@@ -37,7 +37,7 @@ class EventTarget2 {
   dispatchEvent(e) { for (const f of (this._l[e.type] || []).slice()) f.call(this, e); return true; }
 }
 
-let draws = 0;
+let draws = 0, mipDraws = 0, mipmaps = 0, sampler0 = null;
 function makeGL(canvas) {
   const consts = JSON.parse(fs.readFileSync(new URL('./webgl_consts.json', import.meta.url))); // значения из lib.dom.d.ts
   const obj = () => ({ __gl: true });
@@ -61,7 +61,9 @@ function makeGL(canvas) {
     checkFramebufferStatus: () => consts.FRAMEBUFFER_COMPLETE,
     getUniformLocation: () => obj(), getAttribLocation: () => 0, getUniformBlockIndex: () => 0,
     getError: () => 0,
-    drawArrays: () => { draws++; }, drawElements: () => { draws++; },
+    bindSampler: (unit, smp) => { if (unit === 0) sampler0 = smp; },
+    generateMipmap: () => { mipmaps++; },
+    drawArrays: () => { draws++; }, drawElements: () => { draws++; if (sampler0) mipDraws++; },
     drawArraysInstanced: () => { draws++; }, drawElementsInstanced: () => { draws++; },
   };
   return new Proxy(impl, {
@@ -240,7 +242,10 @@ async function scenario() {
 scenario().then(() => {
   log('шаги:');
   for (const s of steps) console.log(`  ${s.errors ? '✗' : '✓'} ${s.name.padEnd(28)} сцена ${String(s.scene).padEnd(36)} отрисовок ${s.draws}${s.errors ? ', ошибок ' + s.errors : ''}`);
-  log('draw calls:', draws, 'started:', started, 'failed:', !!failed);
+  log('draw calls:', draws, 'с mipmap:', mipDraws, 'цепочек mipmap:', mipmaps, 'started:', started, 'failed:', !!failed);
+  // Иконки с texture_filter LINEAR_WITH_MIPMAPS рисуются через сэмплер с mipmap; после кадра блок 0 снова без сэмплера.
+  if (!mipDraws) errors.push('сценарий: ни одной отрисовки с mipmap');
+  if (sampler0) errors.push('сценарий: сэмплер с mipmap остался на блоке 0 после кадра');
   const uniq = [...new Set(errors)];
   if (uniq.length) { log('сообщения (' + uniq.length + '):'); for (const e of uniq.slice(0, 20)) console.log('  - ' + e.split('\n').slice(0, 8).join('\n    ')); }
   const bad = uniq.filter((e) => /^(uncaught|unhandledRejection|boot\.failed|console\.error|сценарий|gl:|404)/.test(e) || /Aborting/.test(e));
