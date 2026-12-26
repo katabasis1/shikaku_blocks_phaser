@@ -146,6 +146,8 @@ export class Node {
   is_node_ready() { return this._ready_done; }
   get_tree() { return SceneTree; }
   get_viewport() { return SceneTree.root; }
+  // Node.get_process_delta_time: шаг нынешнего кадра (SceneTree.frame, с учётом Engine.time_scale).
+  get_process_delta_time() { return SceneTree._process_delta || 0.0; }
   get_window() { return SceneTree.root; }
   // get_node: "A/B", "..", ".", "%Уникальное", "/root/…"
   get_node_or_null(path) {
@@ -372,6 +374,7 @@ export const SceneTree = {
   },
   frame(real_dt) {
     const delta = real_dt * Tree.time_scale;
+    this._process_delta = delta;
     this.process_frame.emit();
     this._process_nodes(delta);
     Tree.tick(real_dt);

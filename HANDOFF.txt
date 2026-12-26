@@ -211,3 +211,28 @@
   поэтому при полном пуле (pool_size=12) искры линии пропускаются. Перенесено как есть; тест это фиксирует.
   stars_amount = 0 (звёзды победы убраны в 14.8e) — event('win') частиц не даёт.
   Следующее: game.gd и остальная сцена игры (board, tray, hint_spark, line_flash, tutorial_coach, win_backdrop).
+- [26.12 сессия 12] Начата. Распаковка source+vendor в /tmp, рабочая копия /tmp/w — как выше. Все 19 тестов зелёные.
+  План: cell_mark.gd -> cell.gd -> board.gd (+ тесты), сохранять в Pod после каждого файла.
+- [26.12 сессия 12] Поле: board.gd, cell.gd, cell_mark.gd, line_flash.gd, win_wave.gd -> src/scenes/game/*.js
+  (зарегистрированы в scripts_index.js; CellMark — без сцены, создаётся new). Тест tests/board.test.mjs (109 ok):
+  _test_lab_board, _test_board_rows, магнит/«щелчок»/пульс (_magnet_problem), причина тупика (alarm_numbers,
+  обычно и «Меньше движения»), появление уровня (числа после своих ячеек по диагоналям, рамка appear), dim_flash,
+  flash_line / celebrate (arrival, peak, свет только в блоках, удаление узла), fit_in / frame_rect_global /
+  global_to_cell, посадка подсказки (float_time, z, landed после полёта; снятый посреди полёта — не садится).
+  Соглашения: клетки — {x,y}, Rect2i — {x,y,w,h}; Board._blocks — Map(Block -> Rect2i), сравнение Rect2i по значению.
+  ИСПРАВЛЕНО в src/gd/tween.js: PropertyTweener с set_delay и значением Vector2/Color падал на старте (delta
+  считалась от ещё не прочитанного initial). Теперь initial и delta — после задержки, как в Godot. Числа раньше
+  «работали» случайно (NaN заменялся позже). Все 20 тестов зелёные, сборка: game.js 1185 КБ (gzip 332 КБ).
+  Не проверено глазами: рамка, гнёзда, знаки механик, волны (браузера нет). glslang в vendor/ нет — check_shaders
+  не запустить (шейдеры не менялись).
+  Дальше: tray.gd, drag_controller.gd, hint_controller.gd + hint_spark.gd, затем tutorial_coach, win_backdrop,
+  chapter_card и game.gd последним.
+- [26.12 сессия 13] Начата. Распаковка source+vendor в /tmp, рабочая копия /tmp/w — как выше. Все 20 тестов зелёные.
+  План: tray.gd -> drag_controller.gd -> hint_controller.gd + hint_spark.gd (+ тесты), сохранять в Pod после каждого файла.
+  - tray.js, drag_controller.js написаны (тестов ещё нет), в node.js добавлен get_process_delta_time; сохранено в Pod.
+  - tray.test.mjs (68 ok): полка (униформы, пустые гнёзда, масштаб), is_activity, дыхание (сила/размах/фазы/середина,
+    гаснет, нельзя, «Меньше движения»), поворот в лотке, дуга возврата, перетаскивание (порог, подъём, PICK, цель, магнит
+    честный — перебор snap_target, dropped, промах OUTSIDE и BAD+refuse+MISS, R/ПКМ на лету с кулдауном, пружина и наклон,
+    cancel, can_play), put_back(drawn), альбом. Лоток из game.tscn, игра — заглушка. Все 21 тест зелёные, сборка 1199 КБ (gzip 336).
+  - hint_spark.js, hint_controller.js, а также их зависимости scripts/fx.js (Fx) и scenes/ui/floating_text.js написаны
+    и зарегистрированы (тестов ещё нет); сохранено в Pod.

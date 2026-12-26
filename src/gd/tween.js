@@ -174,6 +174,7 @@ export class PropertyTweener extends Tweener {
     if (this.do_continue) {
       if (this.delay === 0) this.initial = getIndexed(this.target, this.prop); else this.do_continue_delayed = true;
     }
+    if (this.do_continue_delayed) return; // начальное значение и delta — по истечении задержки (step), как в Godot
     if (this.relative) this.final = addV(this.initial, this.base_final);
     this.delta = subV(this.final, this.initial);
   }

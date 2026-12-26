@@ -11,6 +11,11 @@ import './scripts/desktop.js';
 import './scenes/ui/background.js';
 import './scripts/tex_shadow.js';
 import './scenes/game/block.js';
+import './scenes/game/cell.js';
+import './scenes/game/cell_mark.js';
+import './scenes/game/line_flash.js';
+import './scenes/game/win_wave.js';
+import './scenes/game/board.js';
 import './scenes/game/hud_header.js';
 import './scenes/ui/settings_panel.js';
 import './scenes/menu/menu_logo.js';
@@ -19,6 +24,11 @@ import './scenes/ui/hearts_panel.js';
 import './scenes/ui/streak_panel.js';
 import './scenes/menu/menu.js';
 import './scenes/game/juice.js';
+import './scenes/game/tray.js';
+import './scenes/game/drag_controller.js';
+import './scenes/game/hint_spark.js';
+import './scenes/game/hint_controller.js';
+import './scenes/ui/floating_text.js';
 
 // theme/juice.tres — общий JuiceConfig (Juice.shared_config()): один объект на всю игру.
 register_res('res://theme/juice.tres', () => JUICE);
