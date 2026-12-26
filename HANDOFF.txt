@@ -236,3 +236,13 @@
     cancel, can_play), put_back(drawn), альбом. Лоток из game.tscn, игра — заглушка. Все 21 тест зелёные, сборка 1199 КБ (gzip 336).
   - hint_spark.js, hint_controller.js, а также их зависимости scripts/fx.js (Fx) и scenes/ui/floating_text.js написаны
     и зарегистрированы (тестов ещё нет); сохранено в Pod.
+- [26.12 сессия 14] Начата. Распаковка source+vendor в /tmp, рабочая копия /tmp/w — как выше. Все 21 тест зелёные
+  (вместе с непроверенными hint_controller/hint_spark/fx/floating_text), сборка OK. План: tests/hint.test.mjs, затем
+  tutorial_coach.gd, win_backdrop.gd; сохранять в Pod после каждого файла.
+- [26.12 сессия 14] tests/hint.test.mjs — 93 ok: HintController, HintSpark, Fx, FloatingText проверены в настоящей game.tscn
+  (Game — заглушка с commit_place/undo_last/_on_block_landed как в game.gd, без линий и победы). Перенесено из selftest:
+  _hint_run (обычно и «Меньше движения»), _hint_sliding_run, _hint_undo_run, след искры по качеству, _test_stale_ads,
+  цели hint free/ad, подсказка в паузе, штамп комбо и hit-stop. Сверх: free_left/needs_ad/can_request/request, отказ от
+  рекламы (тост), «ставить нечего» (MISS + подскок), эталон вместо решателя, поворот подсказкой, Fx.pulse/hop/float_text.
+  Мутации (убрать reduce_motion, вспышку, alive, проверку сессии, поворот) тест ловит. Правок в самих портах не
+  понадобилось. 22 теста зелёные, сборка OK. Когда будет game.gd — повторить _hint_run на настоящей Game.
