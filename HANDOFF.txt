@@ -308,3 +308,22 @@
   «…»), сигналы YSDK (вход, новый результат, SDK грузится), Esc / ← / Enter.
   28 тестов зелёные, сборка: game.js 1286 КБ (gzip 363 КБ). Все сцены и скрипты из плана перенесены.
   Дальше: запустить в браузере и чинить; selftest — оставшиеся выборочные проверки; zip для Яндекса.
+- [26.12 сессия 19] ПЕРВЫЙ ЗАПУСК В БРАУЗЕРЕ: экран загрузки висел, «game did not start (stuck after download)»,
+  в консоли «Aborting. Core Plugins missing.» (Game.js:354). Причин две, обе в src/main.js (тесты их не видели: они
+  не создают Phaser.Game):
+  1) не импортирован phaser/src/events/EventEmitter.js — только он регистрирует обязательный плагин ядра EventEmitter
+     в PluginCache; без него new Game() пишет предупреждение и молча останавливается. Добавлен импорт.
+  2) после этого — TypeError «Object prototype may only be an Object or null» в BatchHandlerQuad: цикл в исходниках
+     Phaser BatchHandler.js -> renderer/index -> webgl -> RenderNodes -> BatchHandlerQuad -> BatchHandler. При входе
+     через Game.js (CreateRenderer -> WebGLRenderer) BatchHandlerQuad получал недогруженный BatchHandler. Лечится
+     импортом phaser/src/renderer/index.js самым первым (так грузит и phaser.js).
+  Новое: tools/smoke_boot.mjs — дымовой запуск собранного dist/game.js в Node с заглушками DOM / WebGL2 (настоящие
+  константы — tools/webgl_consts.json из lib.dom.d.ts) / canvas 2D / XHR. Ловит исключения запуска и сцен. Сценарий
+  (для сборки --debug): меню -> уровень 1 подсказками до победы -> касание -> карта (+колесо) -> лидеры -> лаборатория
+  -> альбом -> игра -> Esc -> меню; на каждом шаге — кадры без исключений и с вызовами отрисовки. Внешний вид не
+  проверяет (WebGL — заглушка). Запуск: OUT_DIR=dist_dbg bun tools/build.mjs --debug && node tools/smoke_boot.mjs dist_dbg
+  Для релизной сборки (node tools/smoke_boot.mjs dist) — только запуск до меню.
+  В отладочной сборке (__DEBUG__) window.__shikaku = { SceneTree, GameState, root } — для консоли браузера и smoke.
+  Тесты hearts/levels читают ожидания из /tmp/src/shikaku_blocks-main (распаковать source/shikaku_blocks-main.zip).
+  28 тестов зелёные + smoke OK (debug и release). Сборка: game.js 1287 КБ (gzip 364 КБ).
+  Дальше: вид в браузере глазами (WebGL — первый настоящий прогон шейдеров/батчера), затем selftest, zip для Яндекса.

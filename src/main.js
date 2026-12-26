@@ -2,11 +2,18 @@
 // дерево узлов «как Godot» (src/gd/) рисует один Phaser.GameObjects.Extern своим батчером (gd/render.js).
 // Порядок запуска = Godot: автозагрузки project.godot [autoload] (Analytics, GameState, Audio, YSDK, Transition,
 // Quality) -> run/main_scene (res://scenes/menu/menu.tscn). Оболочка — public/index.html (window.ShikakuBoot).
+// Сначала renderer/index.js: в исходниках Phaser цикл BatchHandler.js -> renderer/index -> webgl -> RenderNodes ->
+// BatchHandlerQuad -> BatchHandler. Если первым зайти через Game.js (CreateRenderer -> WebGLRenderer), BatchHandlerQuad
+// получает недогруженный BatchHandler: «Object prototype may only be an Object or null». Так грузит и phaser.js.
+import 'phaser/src/renderer/index.js';
 import Game from 'phaser/src/core/Game.js';
 import Scene from 'phaser/src/scene/Scene.js';
 import Extern from 'phaser/src/gameobjects/extern/Extern.js';
 import CONST from 'phaser/src/const.js';
 // Плагины сцены и типы файлов регистрируются при импорте (PluginCache / FileTypesManager).
+// EventEmitter — обязательный плагин ядра: без него new Game() пишет «Aborting. Core Plugins missing.» и молча
+// останавливается (Game.js импортирует eventemitter3 напрямую, регистрация в PluginCache — только в этом модуле).
+import 'phaser/src/events/EventEmitter.js';
 import 'phaser/src/cameras/2d/CameraManager.js';
 import 'phaser/src/gameobjects/DisplayList.js';
 import 'phaser/src/gameobjects/UpdateList.js';
@@ -34,6 +41,7 @@ import { Audio } from './autoload/audio.js';
 import { YSDK } from './autoload/ysdk.js';
 import { Transition } from './autoload/transition.js';
 import { Quality } from './autoload/quality.js';
+import { DEBUG } from './core/env.js';
 
 const BASE_W = 720, BASE_H = 1280;                       // display/window/size/viewport_*
 const CLEAR = new Color(0.482, 0.325, 0.878, 1);         // rendering/environment/defaults/default_clear_color
@@ -131,6 +139,8 @@ class Boot extends Scene {
     this._dt = 0;
     this._ready = true;
 
+    // Отладочная сборка (--debug): дерево доступно из консоли браузера и дымовому тесту (tools/smoke_boot.mjs).
+    if (DEBUG) window.__shikaku = { SceneTree, GameState, root };
     const code = SceneTree.change_scene_to_file(MAIN_SCENE);
     if (code !== 0) throw new Error('main scene not found: ' + MAIN_SCENE);
     // Первый кадр меню — сигнал оболочке (экран загрузки прячется), затем ленивая музыка.

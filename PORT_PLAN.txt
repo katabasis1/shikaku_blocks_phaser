@@ -48,5 +48,7 @@
  menu: [x] menu [x] menu_logo [x] logo_sparkles      map: [x] level_map [x] map_path
  leaders: [x] leaders [x] leader_rows                lab: [x] lab [x] lab_row
  Фаза 5
+ [x] запуск в браузере: Core Plugins missing + цикл BatchHandler (сессия 19), tools/smoke_boot.mjs
+ [ ] проверка в браузере глазами (рендер WebGL, ввод пальцем/колесом)
  [ ] tests/selftest.gd (выборочно: логика уровней, сердца, раскладка)   [ ] сборка zip для Яндекса
  [-] tools/*.py (генераторы контента/звука/музыки — их результат уже в ассетах и данных)
