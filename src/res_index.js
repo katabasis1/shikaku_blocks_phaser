@@ -1,4 +1,4 @@
-// ÐÐ’Ð¢ÐžÐ“Ð•Ð tools/gen_res_index.py â€” Ð½Ðµ Ð¿Ñ€Ð°Ð²Ð¸Ñ‚ÑŒ Ñ€ÑƒÐºÐ°Ð¼Ð¸.
+// ÀÂÒÎÃÅÍ tools/gen_res_index.py — íå ïðàâèòü ðóêàìè.
 import { register_scene_data } from './gd/scene.js';
 import { register_res, load, Shader, Texture2D, FONTS } from './gd/resources.js';
 import { SceneTree } from './gd/node.js';
@@ -31,6 +31,6 @@ SceneTree._loader = load;
 for (const n of ["background", "block", "board", "card", "check", "ghost", "line_wave", "nest", "pill", "shelf", "soft_shadow", "tex_shadow", "transition", "win_rays", "win_wave"]) register_res(`res://shaders/${n}.gdshader`, () => new Shader(SHADERS[n], `res://shaders/${n}.gdshader`));
 register_res('res://assets/fonts/nunito_extrabold.ttf', () => FONTS.extrabold);
 register_res('res://assets/fonts/nunito_black.ttf', () => FONTS.black);
-// Ð¸ÐºÐ¾Ð½ÐºÐ¸: ÐºÐ°Ð´Ñ€ Ð°Ñ‚Ð»Ð°ÑÐ° Â«iconsÂ» (Ñ€Ð°Ð·Ð¼ÐµÑ€ Ð¸ÑÑ…Ð¾Ð´Ð½Ð¾Ð³Ð¾ png)
+// èêîíêè: êàäð àòëàñà «icons» (ðàçìåð èñõîäíîãî png)
 export const ICON_SIZES = {"ad":[256,256],"badge":[256,256],"hand":[256,256],"heart":[128,128],"heart_empty":[128,128],"hint":[256,256],"home":[256,256],"lock":[128,128],"medal_bronze":[128,128],"medal_gold":[128,128],"medal_silver":[128,128],"music_off":[256,256],"music_on":[256,256],"node_blue":[192,192],"node_green":[192,192],"node_magenta":[192,192],"node_orange":[192,192],"node_pink":[192,192],"node_red":[192,192],"node_sky":[192,192],"node_violet":[192,192],"node_white":[192,192],"node_yellow":[192,192],"obstacle":[256,256],"pause":[256,256],"restart":[256,256],"rivet":[64,64],"settings":[256,256],"slash":[256,256],"sound_off":[256,256],"sound_on":[256,256],"sparkle":[128,128],"star":[256,256],"star_empty":[256,256],"tint_frame":[256,256],"trophy":[256,256],"undo":[256,256],"vibration_off":[256,256],"vibration_on":[256,256]};
 for (const [n, [w, h]] of Object.entries(ICON_SIZES)) register_res(`res://assets/icons/${n}.png`, () => new Texture2D('icons', n, w, h));
