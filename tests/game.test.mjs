@@ -6,6 +6,8 @@
 // (Esc — пауза, после неё — окно сердец), _test_tutorial на настоящей игре (подписи над полем нет — поле во всё
 // место BoardArea, сессия 21), _test_chapter_card (карточка главы один раз за сцену, касание её убирает), _test_daily_game,
 // _test_lab_game (без сердец, «Далее» — следующий уровень механики), _test_game_layout (места GameLayout).
+// Сессия 25: в шапке нет «Заново» (на её месте пустое место той же ширины), попытка уровня (сердца, ошибки,
+// подсказки) живёт до победы — выход и возврат, перезагрузка и «Заново» в окне сердец её не обнуляют.
 import '../src/res_index.js';
 import '../src/scripts_index.js';
 import { load } from '../src/gd/resources.js';
@@ -61,6 +63,18 @@ check(game instanceof Game, 'корень game.tscn — не Game');
 check(game.level === 1 && !game.finished && game.level_data.pieces.length > 0, `игра не запустила уровень 1 (уровень ${game.level})`);
 check(game.chapter_card instanceof ChapterCard && game.chapter_card.get_parent() === game
   && game.chapter_card.get_index() < game.drag_layer.get_index(), 'карточка главы не под слоем перетаскивания');
+
+// --- Шапка (сессия 25): «Пауза», заголовок, пустое место вместо «Заново»; заголовок по центру шапки.
+{
+  const tb = game.top_bar;
+  const names = tb.get_children().map((c) => c.name);
+  check(names.join(',') === 'PauseButton,Header,TopBarSpacer', `шапка: ${names}`);
+  const sp = tb.get_node('TopBarSpacer');
+  check(sp.custom_minimum_size.equals(game.pause_button.custom_minimum_size) && sp.mouse_filter === 2, 'место справа не как «Пауза»');
+  const h = tb.get_node('Header');
+  check(near(h.position.x + h.size.x / 2, tb.size.x / 2, 1.0), `заголовок не по центру шапки: ${h.position.x + h.size.x / 2} из ${tb.size.x}`);
+  check(game.restart_button === undefined, 'у Game осталась restart_button');
+}
 
 // --- Места GameLayout (портрет, альбом, снова портрет).
 const R2 = (r) => (r instanceof Rect2 ? r : new Rect2(r.x, r.y, r.w, r.h));
@@ -341,7 +355,94 @@ check(dead_tested > 0, 'не нашлось ни одного тупиковог
   check(scenes[scenes.length - 1] === LabLevels.SCENE, '«Лаборатория»: «В меню» не на её экран');
 }
 
-// --- Метрика: «Заново» посреди уровня — run_end restart с сердцами.
+// --- Попытка уровня (сессия 25): ошибка и подсказка запоминаются; выход и возврат, новая сцена, перезагрузка —
+// сердца и подсказки как были, поле с нуля; сердца кончились — «Заново» в окне: сердца полные, ошибки и подсказки
+// остаются, звёзд 1; победа стирает попытку, «Переиграть» — с нуля. Задача дня — по ключу даты.
+{
+  const lvl = 12, key = `l:${lvl}`;
+  GameState.clear_attempt(key);
+  game.start_level(lvl); tick();
+  const max = game.hearts.max_hearts;
+  const mv = find_dead_end();
+  if (check(mv && game.hearts.is_limited() && max >= 2, `L${lvl}: нет сердец или тупика`)) {
+    drop(mv[0], mv[1]); game.flush_mistake();
+    game.hints.give(); run(0.5);
+    const placed = game.moves.length;
+    const rec = GameState.attempt_of(key);
+    check(rec && rec.left === max - 1 && rec.mistakes === 1 && rec.hints === 1 && placed >= 1, `попытка: ${JSON.stringify(rec)}`);
+    const same_run = (tag) => check(game.level === lvl && game.moves.length === 0 && game.hearts.left === max - 1
+      && game.hearts.mistakes === 1 && game.hints.used === 1 && !game.hint_counter.visible && game.can_play(),
+      `${tag}: ходов ${game.moves.length}, сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes}, подсказок ${game.hints.used}`);
+    game.start_level(4); tick();
+    game.start_level(lvl); tick();
+    same_run('другой уровень и назад');
+    GameState.attempts = new Map(); GameState.load_attempts();
+    game.start_level(lvl); tick();
+    same_run('перезагрузка');
+    // Выход в меню и возврат — новая сцена игры.
+    const g2 = load('res://scenes/game/game.tscn').instantiate();
+    GameState.requested_level = lvl;
+    root.add_child(g2); run(3 * DT);
+    check(g2.level === lvl && g2.hearts.left === max - 1 && g2.hints.used === 1 && g2.moves.length === 0,
+      `новая сцена: уровень ${g2.level}, сердец ${g2.hearts.left}, подсказок ${g2.hints.used}`);
+    g2.queue_free(); run(2 * DT);
+    // Сердца кончились — «Заново» в окне сердец.
+    const burn = () => {
+      let guard = 0;
+      while (!game.hearts.is_out() && guard++ < 12) {
+        const d = find_dead_end();
+        if (!d) break;
+        drop(d[0], d[1]); game.flush_mistake();
+      }
+      return game.hearts.is_out();
+    };
+    if (check(burn() && game.hearts_panel.visible, 'сердца не кончились или окна нет')) {
+      const mis = game.hearts.mistakes;
+      game.hearts_panel.restart_pressed.emit(); tick();
+      check(!game.hearts_panel.visible && game.hearts.left === max && game.hearts.mistakes === mis && game.hints.used === 1
+        && game.hearts.revives === 0 && game.moves.length === 0 && game.can_play() && game.hearts.stars(game.hints.used) === 1,
+        `«Заново» в окне: сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes} (было ${mis}), подсказок ${game.hints.used}`);
+      check(GameState.attempt_of(key).left === max, '«Заново» в окне: попытка не записана');
+    }
+    // Сердца кончились и «В меню»: на возврате — полные сердца, ошибки остаются.
+    if (check(burn(), 'второй раз сердца не кончились')) {
+      const mis = game.hearts.mistakes;
+      game._on_home_pressed();
+      game.start_level(lvl); tick();
+      check(game.hearts.left === max && game.hearts.mistakes === mis && !game.hearts_panel.visible && game.can_play(),
+        `возврат после «Сердца закончились»: сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes}`);
+    }
+    if (solve_with_hints(lvl)) {
+      check(GameState.attempt_of(key) === null, 'победа не стёрла попытку');
+      check(game.hearts.stars(game.hints.used) === 1, `звёзд за уровень ${game.hearts.stars(game.hints.used)} (ждали 1)`);
+      run(Game.WIN_SHOW_AT + WinPanel.BUTTONS_DELAY + 0.5);
+      game.win_panel.replay_pressed.emit(); tick();
+      check(!game.finished && game.hearts.left === max && game.hearts.mistakes === 0 && game.hints.used === 0 && game.hint_counter.visible,
+        `«Переиграть»: сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes}, подсказок ${game.hints.used}`);
+    }
+  }
+  // Задача дня: ключ d:<дата>.
+  game.start_level(DailyChallenge.current_level(), true); tick();
+  const dkey = `d:${game.daily_date_key}`;
+  GameState.clear_attempt(dkey);
+  game.start_level(DailyChallenge.current_level(), true); tick();
+  const dmv = find_dead_end();
+  if (check(dmv, 'задача дня: нет тупика')) {
+    drop(dmv[0], dmv[1]); game.flush_mistake();
+    const left = game.hearts.left;
+    game.start_level(4); tick();
+    game.start_level(DailyChallenge.current_level(), true); tick();
+    check(GameState.attempt_of(dkey) && game.hearts.left === left && game.hearts.mistakes === 1, `задача дня: сердец ${game.hearts.left} (ждали ${left})`);
+  }
+  GameState.clear_attempt(dkey);
+  // «Лаборатория» попыток не хранит.
+  const n0 = GameState.attempts.size;
+  game.start_lab(LabLevels.mechanics()[0], 1); tick();
+  game.hints.give(); tick();
+  check(game.attempt_key() === '' && GameState.attempts.size === n0, '«Лаборатория»: попытка записана');
+}
+
+// --- Метрика: «Заново» в окне сердец — run_end restart с сердцами.
 {
   Analytics.run_key = '';
   game.start_level(12); tick();

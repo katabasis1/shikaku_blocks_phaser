@@ -24,6 +24,9 @@ export const GameState = {
   LEADERBOARD_MAX: 1 << 30,
   SAVE_VERSION: 9,
   SETTINGS_PATH: 'settings.cfg',
+  // Попытки уровней (сессия 25): только на этом устройстве, в облачное сохранение не входят.
+  ATTEMPTS_PATH: 'attempts.cfg',
+  ATTEMPTS_MAX: 30,
   BUS_MUSIC: 'Music',
   BUS_SFX: 'SFX',
   LANGUAGES: ['ru', 'en', 'tr'],
@@ -47,6 +50,10 @@ export const GameState = {
   daily_requested: false,
   requested_level: 0,
   hearts_outs: new Map(),
+  // Незаконченные попытки (сессия 25): ключ 'l:<уровень>' или 'd:<дата задачи дня>' ->
+  // {left, mistakes, revives, free_used, hints}. Сердца, ошибки и подсказки уровня живут до победы на нём: выход в
+  // меню, перезагрузка и «Заново» в окне «Сердца закончились» их не возвращают. Порядок Map — от старых к новым.
+  attempts: new Map(),
   music_on: true,
   sfx_on: true,
   vibration_on: true,
@@ -60,6 +67,7 @@ export const GameState = {
   init() {
     GameState.set_language(OS.get_locale_language());
     GameState.load_game();
+    GameState.load_attempts();
     GameState.load_settings();
     GameState.apply_audio();
     if (typeof document !== 'undefined') {
@@ -179,6 +187,51 @@ export const GameState = {
     return times;
   },
   hearts_outs_of(n) { return GameState.hearts_outs.get(n) | 0; },
+  // --- Попытки уровней (сессия 25) ---
+  // Запись попытки по ключу или null.
+  attempt_of(key) {
+    const r = GameState.attempts.get(key);
+    return r ? { ...r } : null;
+  },
+  // Запомнить попытку: запись — в конец (самые старые вытесняются сверх ATTEMPTS_MAX); у задачи дня хранится только
+  // текущая дата.
+  save_attempt(key, rec) {
+    const S = GameState;
+    if (!key) return;
+    const r = S._attempt_from_save(rec);
+    if (!r) return;
+    S.attempts.delete(key);
+    if (key.startsWith('d:')) for (const k of [...S.attempts.keys()]) if (k.startsWith('d:')) S.attempts.delete(k);
+    S.attempts.set(key, r);
+    while (S.attempts.size > S.ATTEMPTS_MAX) S.attempts.delete(S.attempts.keys().next().value);
+    S._store_attempts();
+  },
+  // Уровень пройден или пропущен — попытка закончена.
+  clear_attempt(key) {
+    if (!GameState.attempts.delete(key)) return;
+    GameState._store_attempts();
+  },
+  load_attempts() {
+    const S = GameState;
+    S.attempts = new Map();
+    const cfg = Storage.load(S.ATTEMPTS_PATH);
+    if (!cfg || !isDict(cfg.attempts)) return;
+    for (const k in cfg.attempts) {
+      if (!/^(l:\d+|d:.+)$/.test(k)) continue;
+      const r = S._attempt_from_save(cfg.attempts[k]);
+      if (r) S.attempts.set(k, r);
+    }
+    while (S.attempts.size > S.ATTEMPTS_MAX) S.attempts.delete(S.attempts.keys().next().value);
+  },
+  _attempt_from_save(raw) {
+    if (!isDict(raw)) return null;
+    const n = (v) => (isNum(v) ? Math.max(0, gdInt(v)) : 0);
+    return { left: n(raw.left), mistakes: n(raw.mistakes), revives: n(raw.revives), free_used: raw.free_used === true,
+      hints: n(raw.hints) };
+  },
+  _store_attempts() {
+    if (!Storage.save(GameState.ATTEMPTS_PATH, { attempts: mapToObj(GameState.attempts) })) console.warn('Не удалось сохранить попытку');
+  },
   has_progress() {
     const S = GameState;
     return S.level > 1 || S.level_stars.size > 0 || S.level_best.size > 0 || S.legacy_score > 0 || S.daily_last_date !== '';
@@ -418,6 +471,8 @@ export const GameState = {
     S.level_best = new Map();
     S.level_skipped = new Map();
     S.hearts_outs = new Map();
+    S.attempts = new Map();
+    S._store_attempts();
     S.tutorial = 0;
     S.daily_last_date = '';
     S.daily_streak = 0;

@@ -128,7 +128,6 @@ export class Game extends Control {
     this.hint_counter = n('%HintCounter');
     this.hint_count = n('%HintCount');
     this.pause_button = n('%PauseButton');
-    this.restart_button = n('%RestartButton');
     this.win_panel = n('%WinPanel');
     this.win_backdrop = n('%WinBackdrop');
     this.background = n('%Background');
@@ -157,7 +156,6 @@ export class Game extends Control {
     this.hearts_panel.skip_pressed.connect(() => this._on_hearts_skip(), this);
     this.hearts_bar.puffed.connect((i) => this._on_heart_puffed(i), this);
     this.hearts_bar.last_heart.connect(() => this._on_last_heart(), this);
-    this.restart_button.pressed.connect(() => this._on_restart_pressed(), this);
     this.win_panel.next_pressed.connect(() => this._on_next_pressed(), this);
     this.win_panel.replay_pressed.connect(() => this._on_replay_pressed(), this);
     Desktop.add_hover_all(this);
@@ -245,6 +243,7 @@ export class Game extends Control {
     // Сердца (20.1a): обычный уровень — с флага hearts_from_level, задача дня — всегда, «Лаборатория» — без предела.
     this.hearts.reset(Hearts.max_for(n, is_daily, mechanic !== '', YSDK.hearts(), YSDK.hearts_from_level(),
       YSDK.hearts_challenge()));
+    this._restore_attempt();
     this.toast.dismiss();
     this.chapter_card.clear();
     this.win_panel.hide();
@@ -268,6 +267,39 @@ export class Game extends Control {
       const replay = is_daily ? GameState.daily_is_completed(this.daily_date_key) : n < GameState.level;
       Analytics.run_start(n, is_daily, replay);
     }
+  }
+
+  // --- Попытка уровня (сессия 25) ------------------------------------------------------
+  // «Заново» в шапке нет. Сердца, ошибки, продолжения и взятые подсказки уровня живут в GameState.attempts до победы
+  // (или пропуска): выход в меню, перезагрузка и «Заново» в окне «Сердца закончились» их не возвращают. Сердца
+  // кончились — следующий запуск уровня (то самое «Заново» или возврат из меню) даёт полные сердца
+  // (Hearts.new_attempt), но ошибки и подсказки остаются — звёзд не прибавится. «Переиграть» после победы — с нуля.
+
+  // Ключ попытки: 'l:<уровень>', задача дня — 'd:<дата>'; «Лаборатория» (отладка) не хранится — ''.
+  attempt_key() {
+    if (this.lab_mechanic !== '') return '';
+    return this.daily_mode ? `d:${this.daily_date_key}` : `l:${this.level}`;
+  }
+
+  // Запуск уровня (_begin_level): незаконченная попытка — её сердца, ошибки и подсказки.
+  _restore_attempt() {
+    const rec = GameState.attempt_of(this.attempt_key());
+    if (!rec) return;
+    this.hearts.restore(rec);
+    this.hints.used = rec.hints;
+    if (this.hearts.is_out()) {
+      this.hearts.new_attempt();
+      this.save_attempt();
+    }
+  }
+
+  // Запомнить попытку: после ошибки, возрождения и подсказки (HintController._use).
+  save_attempt() {
+    const key = this.attempt_key();
+    if (key === '' || this.finished) return;
+    const rec = this.hearts.to_record();
+    rec.hints = this.hints.used;
+    GameState.save_attempt(key, rec);
   }
 
   // Попытка уровня закончилась без победы (16.1): reason — 'exit' или 'restart'.
@@ -536,6 +568,7 @@ export class Game extends Control {
     this.board.place_block(b, r);
     this._mistake = { block: b, slot: i, rect: r, dead: dead.slice() };
     this.hearts.lose();
+    this.save_attempt();
     // Метрика (20.1e): dead_end; на уровне с сердцами — heart_lost, последнее — hearts_out (сразу, в кадре хода).
     Analytics.run_dead_end();
     if (this.hearts.is_limited()) {
@@ -673,6 +706,7 @@ export class Game extends Control {
     extra.outs = GameState.hearts_outs_of(this.level);
     Analytics.run_end('skip', this.moves.length, this._pieces_total(), extra);
     if (!GameState.skip_level(this.level)) return false;
+    GameState.clear_attempt(this.attempt_key());
     this.hearts_panel.close();
     this.start_level(GameState.level);
     return true;
@@ -691,6 +725,7 @@ export class Game extends Control {
   // Возрождение: +1 сердце, поле как есть; звёзд за уровень — 1. Метрика — revive (rewarded / free, 20.1e).
   revive(free = false) {
     if (this.finished || !this.hearts.try_revive(YSDK.revive_max(), free, YSDK.revive_free_on_fail())) return false;
+    this.save_attempt();
     Analytics.run_revive(free ? 'free' : 'rewarded');
     this.toast.dismiss();
     this.update_hud();
@@ -746,6 +781,7 @@ export class Game extends Control {
     this.chapter_card.dismiss();
     YSDK.gameplay_stop();
     const stars = this.hearts.stars(this.hints.used); // 20.1a: 3 − ошибки − подсказки, не ниже 1
+    GameState.clear_attempt(this.attempt_key()); // сессия 25: уровень пройден — «Переиграть» начнёт с нуля
     this.level_score += 50 * stars;
     const earned = this.level_score;
     // Уровень засчитывается сразу, а не после празднования (выход посреди празднования не теряет прогресс).
@@ -886,10 +922,12 @@ export class Game extends Control {
     this._restart_same();
   }
 
+  // «Заново» в окне «Сердца закончились» (кнопки в шапке нет, сессия 25): поле с нуля, сердца полные, ошибки и
+  // подсказки уровня остаются (_restore_attempt).
   _on_restart_pressed() {
     if (this._next_pending) return;
     Audio.play(Audio.CLICK);
-    this._analytics_end('restart'); // «Заново» посреди уровня (после победы попытки уже нет — ничего)
+    this._analytics_end('restart'); // после победы попытки уже нет — ничего
     this._restart_same();
   }
 

@@ -33,7 +33,7 @@ export class HintController extends Node {
 
   setup(game) { this._game = game; }
 
-  // Новый уровень.
+  // Новый уровень. Взятые подсказки незаконченной попытки Game возвращает сам (Game._restore_attempt, сессия 25).
   reset() {
     this.used = 0;
     this.ad_pending = false;
@@ -114,6 +114,7 @@ export class HintController extends Node {
 
   _use() {
     this.used += 1;
+    if (this._game.save_attempt) this._game.save_attempt(); // сессия 25: подсказки уровня живут до победы
     Analytics.run_hint(this._paid);
     GameState.hint_used.emit(this._game.level);
   }

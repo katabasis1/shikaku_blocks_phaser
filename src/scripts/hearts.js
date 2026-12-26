@@ -1,4 +1,5 @@
-// Перенос scripts/hearts.gd. Сердца попытки уровня (чистая логика).
+// Перенос scripts/hearts.gd. Сердца попытки уровня (чистая логика). Сессия 25: запись/возврат попытки (to_record,
+// restore, new_attempt) — сердца и ошибки живут до победы на уровне, «Заново» в шапке убрано.
 import { LevelPack } from './level_pack.js';
 import { clampi } from '../core/geom.js';
 
@@ -22,6 +23,19 @@ export class Hearts {
     this.revive(free);
     return true;
   }
+  // Запись попытки уровня (сессия 25): без max — предел берётся с текущих флагов при запуске.
+  to_record() { return { left: this.left, mistakes: this.mistakes, revives: this.revives, free_used: this.free_used }; }
+  // Возврат на уровень (сессия 25): после reset(n_max) — сердца, ошибки и продолжения из записи rec. Предел сердец —
+  // текущий (флаги могли смениться), сердец не больше него.
+  restore(rec) {
+    this.left = clampi(rec.left | 0, 0, this.max_hearts);
+    this.mistakes = Math.max(rec.mistakes | 0, 0);
+    this.revives = Math.max(rec.revives | 0, 0);
+    this.free_used = !!rec.free_used;
+  }
+  // Новая попытка после «Сердца закончились» (сессия 25): сердца полные, продолжения снова доступны; ошибки остаются —
+  // звёзд за уровень от этого не прибавится.
+  new_attempt() { this.left = this.max_hearts; this.revives = 0; this.free_used = false; }
   stars(hints_used) {
     if (this.revives > 0) return 1;
     return clampi(Hearts.STARS_MAX - this.mistakes - Math.max(hints_used, 0), 1, Hearts.STARS_MAX);
