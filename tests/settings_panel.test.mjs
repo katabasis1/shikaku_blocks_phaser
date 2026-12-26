@@ -8,7 +8,9 @@ import { load } from '../src/gd/resources.js';
 import { SceneTree } from '../src/gd/node.js';
 import { Window } from '../src/gd/scene.js';
 import { ThemeDB, HORIZONTAL_ALIGNMENT_LEFT } from '../src/gd/control.js';
-import { InputEventKey, KEY_ESCAPE, InputEventMouseButton, MOUSE_BUTTON_LEFT } from '../src/gd/input.js';
+import { InputEventKey, KEY_ESCAPE, InputEventMouseButton, MOUSE_BUTTON_LEFT, Viewport, xf_with_canvas } from '../src/gd/input.js';
+import { Desktop } from '../src/scripts/desktop.js';
+import { Vector2 } from '../src/gd/math.js';
 import { TranslationServer, tr } from '../src/core/i18n.js';
 import { GameState } from '../src/autoload/game_state.js';
 import { Audio } from '../src/autoload/audio.js';
@@ -89,10 +91,31 @@ GameState.level = Tutorial.LEVELS + 1;
 panel.open(SettingsPanel.Mode.SETTINGS);
 check(panel.rate_box.visible && panel.rate_button.tone === Tone.GOLD && panel.rate_button.text === 'ОЦЕНИТЬ ИГРУ', 'после обучения — золотая «Оценить игру»');
 await frames(2);
-const stars = panel.rate_box.get_node('RateStars').get_children();
+const stars = panel.rate_stars.get_children();
 const btn = panel.rate_button.get_global_rect(), card = panel.card.get_global_rect();
 check(stars.length === 5 && stars.every((s) => s.mouse_filter === 2 && card.encloses(s.get_global_rect()) && s.get_global_rect().position.y < btn.position.y),
   '«Оценить игру»: пять звёзд над таблеткой, в карточке, касаний не ловят');
+// Сессия 22: звёзды — часть таблетки (в её лице): растут при наведении и сжимаются при нажатии вместе с ней.
+check(panel.rate_stars.get_parent() === panel.rate_button.face && panel.rate_box.get_node_or_null('RateStars') === null,
+  '«Оценить игру»: звёзды в лице таблетки');
+{
+  const mid = stars[2], w0 = mid.get_global_rect().size.x, b0 = btn.size.x;
+  Desktop.set_hovered(panel.rate_button, true);
+  await frames(20);
+  const k_btn = panel.rate_button.get_global_rect().size.x / b0, k_star = mid.get_global_rect().size.x / w0;
+  check(k_btn > 1.03 && Math.abs(k_star - k_btn) < 0.01, `наведение: кнопка ×${k_btn.toFixed(3)}, звезда ×${k_star.toFixed(3)}`);
+  Desktop.set_hovered(panel.rate_button, false);
+  await frames(20);
+  check(Math.abs(mid.get_global_rect().size.x / w0 - 1) < 0.01, 'наведение снято — звёзды прежнего размера');
+  panel.rate_button.face.scale = new Vector2(0.95, 0.95);
+  check(Math.abs(mid.get_global_rect().size.x / w0 - 0.95) < 0.01, 'нажатие (лицо ×0,95) сжимает и звёзды');
+  panel.rate_button.face.scale = new Vector2(1, 1);
+  // Касание звезды — касание кнопки; выше звёзд — нет.
+  const star_c = xf_with_canvas(mid).xform(mid.size.mul(0.5));
+  const top_y = Math.min(...stars.map((s) => xf_with_canvas(s).get_origin().y));
+  check(Viewport.gui_find_control(star_c) === panel.rate_button, 'касание звезды попадает в «Оценить игру»');
+  check(Viewport.gui_find_control(new Vector2(star_c.x, top_y - 6)) !== panel.rate_button, 'выше звёзд — не кнопка');
+}
 panel.open(SettingsPanel.Mode.PAUSE);
 check(!panel.rate_box.visible, '«Оценить игру» нет в паузе');
 panel.open(SettingsPanel.Mode.SETTINGS);

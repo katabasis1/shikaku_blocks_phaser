@@ -7,6 +7,9 @@
 // Таблетки разработчика («Меньше движения», «Сбросить прогресс») — только при dev_tools (OS.is_debug_build()).
 // Скрытое: METER_TAPS быстрых касаний заголовка — счётчик кадров (Quality.toggle_meter, только dev_tools).
 // «Оценить игру» — золотая таблетка в настройках после обучения, пока YSDK.can_offer_review (rate_shown).
+//   Отличие от Godot (сессия 22): дуга звёзд RateStars — часть таблетки, а не её сосед в RateBox. Звёзды лежат в
+//   лице таблетки (PillButton.face) и вместе с ней растут при наведении (Desktop, ×1,05), сжимаются при нажатии,
+//   отпрыгивают при отпускании и тускнеют, когда кнопка выключена; касание звезды — касание кнопки (_rate_has_point).
 // Номер версии — мелко под карточкой («v» + Analytics.version()).
 import { Control, MOUSE_FILTER_PASS, HORIZONTAL_ALIGNMENT_LEFT } from '../../gd/control.js';
 import { NOTIFICATION_TRANSLATION_CHANGED } from '../../gd/node.js';
@@ -75,6 +78,7 @@ export class SettingsPanel extends Control {
     this.motion_button = n('%MotionButton');
     this.rate_box = n('%RateBox');
     this.rate_button = n('%RateButton');
+    this.rate_stars = this.rate_box.get_node('RateStars');
     this.home_button = n('%HomeButton');
     this.close_button = n('%CloseButton');
     this.reset_button = n('%ResetButton');
@@ -88,6 +92,7 @@ export class SettingsPanel extends Control {
     this.vibration_button.pressed.connect(() => this._on_vibration_pressed(), this);
     this.motion_button.pressed.connect(() => this._on_motion_pressed(), this);
     this.rate_button.pressed.connect(() => this._on_rate_pressed(), this);
+    this._attach_rate_stars();
     this.home_button.pressed.connect(() => this._on_home_pressed(), this);
     this.close_button.pressed.connect(() => this._on_close_pressed(), this);
     this.reset_button.pressed.connect(() => this._on_reset_pressed(), this);
@@ -189,6 +194,28 @@ export class SettingsPanel extends Control {
 
   // «Оценить игру» видна: режим настроек (не пауза), обучение пройдено, оценку можно просить.
   static rate_shown(as_mode, tutorial_done, can_review) { return as_mode === Mode.SETTINGS && tutorial_done && can_review; }
+
+  // Звёзды — в лицо таблетки, на прежнее место: над верхом кнопки на разницу высот RateBox и RateButton, по центру.
+  _attach_rate_stars() {
+    const b = this.rate_button, st = this.rate_stars;
+    const lift = this.rate_box.custom_minimum_size.y - b.custom_minimum_size.y;
+    st.get_parent().remove_child(st);
+    b.face.add_child(st);
+    st.offset_top = -lift;
+    st.offset_bottom = -lift;
+    b._has_point = (p) => this._rate_has_point(p);
+  }
+
+  // Точка p (в координатах кнопки) на таблетке или на одной из звёзд.
+  _rate_has_point(p) {
+    if (this.rate_button.has_point(p)) return true;
+    const o = this.rate_button.face.position.add(this.rate_stars.position);
+    return this.rate_stars.get_children().some((star) => {
+      const r = star.get_rect();
+      r.position = r.position.add(o);
+      return r.has_point(p);
+    });
+  }
 
   _update_rate() { this.rate_box.visible = SettingsPanel.rate_shown(this.mode, GameState.tutorial_done(), YSDK.can_offer_review()); }
 
