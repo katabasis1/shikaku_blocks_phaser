@@ -246,3 +246,20 @@
   рекламы (тост), «ставить нечего» (MISS + подскок), эталон вместо решателя, поворот подсказкой, Fx.pulse/hop/float_text.
   Мутации (убрать reduce_motion, вспышку, alive, проверку сессии, поворот) тест ловит. Правок в самих портах не
   понадобилось. 22 теста зелёные, сборка OK. Когда будет game.gd — повторить _hint_run на настоящей Game.
+- [26.12 сессия 15] Начата в новом Pod (шикаку, vlt_SmIOsy35MqLhe1): старый Pod недоступен, исходники взяты с GitHub (main).
+  Godot-оригинал — /files/pod/source/shikaku_blocks-main.zip (распаковать в /tmp/src, тесты ждут /tmp/src/shikaku_blocks-main),
+  vendor — /files/pod/vendor/phaser-4.2.1.tgz + eventemitter3-5.0.1.tgz (распаковать в /tmp/vendor/node_modules/{phaser,eventemitter3}).
+  Рабочая копия порта — /files/pod/phaser_port (зеркало репозитория + правки сессии). Все 22 теста зелёные, сборка OK.
+- [26.12 сессия 15] Перенесено:
+  scenes/ui/toast.js (Toast: balance_lines — разрыв по концу предложения, без тире в начале строки, жадно до MAX_LINES;
+  place() принимает Rect2 или прямоугольник GameLayout {x,y,w,h}), scenes/ui/tutorial_hand.js (TutorialHand: play/tap,
+  сигналы arrived/finished, кольцо касания), scripts/confetti.js (Confetti: текстуры в коде, default_count по Quality ×
+  confetti_share × reduced_particles, группа confetti), scenes/game/win_backdrop.js (WinBackdrop: Rays + шейдер win_rays,
+  Confetti, play/set_center/stop), scenes/game/tutorial_coach.js (TutorialCoach: навыки DRAG/ROTATE/ONE_NUMBER, подпись и
+  причины, урок сердец, пульс HINT, on_layout_changed). Все зарегистрированы в scripts_index.js.
+  Тесты: tests/win_ui.test.mjs (194 ok) — Toast в 3 языках на обеих раскладках (_test_toast), рука, фон победы, конфетти;
+  tests/coach.test.mjs (64 ok) — _test_tutorial (L1–L3, пара чисел, подпись до GUARD_LEVELS), причины, ROTATE+TURN_DELAY,
+  HINT, урок сердец, смена раскладки, ошибочный блок, перевод подписи. Game — заглушка (game.gd ещё нет).
+  24 теста зелёные, сборка: game.js 1224 КБ (gzip 344 КБ).
+  Осталось в сцене игры: chapter_card.gd, win_panel.gd, game.gd (последним; после него — повторить _test_tutorial,
+  _hint_run и _test_toast на настоящей Game). Потом map (level_map, map_path), leaders, lab, main_theme.tres.

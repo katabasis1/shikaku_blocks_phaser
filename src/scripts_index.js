@@ -29,6 +29,10 @@ import './scenes/game/drag_controller.js';
 import './scenes/game/hint_spark.js';
 import './scenes/game/hint_controller.js';
 import './scenes/ui/floating_text.js';
+import './scenes/ui/toast.js';
+import './scenes/ui/tutorial_hand.js';
+import './scenes/game/win_backdrop.js';
+import './scenes/game/tutorial_coach.js';
 
 // theme/juice.tres — общий JuiceConfig (Juice.shared_config()): один объект на всю игру.
 register_res('res://theme/juice.tres', () => JUICE);

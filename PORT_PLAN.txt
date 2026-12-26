@@ -38,13 +38,13 @@
  [x] sdf.gdshaderinc [x] block [x] board [x] card [x] pill [x] shelf [x] nest [x] check [x] ghost [x] background
  [x] line_wave [x] win_wave [x] win_rays [x] soft_shadow [x] tex_shadow [x] transition  (АВТОГЕН tools/gdshader2js.py, glslang OK)
  [x] candy_button.gd [x] pill_button.gd [x] pill_label.gd [x] candy_card.gd [x] soft_shadow.gd [x] tex_shadow.gd
- [ ] fx.gd [ ] confetti.gd [ ] themes/main_theme.tres
+ [x] fx.gd [x] confetti.gd [ ] themes/main_theme.tres
  Фаза 4 — scenes/
- game: [ ] game [x] board [x] cell [x] cell_mark [x] block [x] tray [x] drag_controller [ ] hint_controller
-       [ ] hint_spark [x] hud_header [x] hearts_bar [x] juice [x] line_flash [ ] tutorial_coach [ ] win_backdrop
+ game: [ ] game [x] board [x] cell [x] cell_mark [x] block [x] tray [x] drag_controller [x] hint_controller
+       [x] hint_spark [x] hud_header [x] hearts_bar [x] juice [x] line_flash [x] tutorial_coach [x] win_backdrop
        [x] win_wave [ ] chapter_card
- ui:   [x] background [ ] floating_text [x] hearts_panel [x] settings_panel [x] streak_panel [ ] toast
-       [ ] tutorial_hand [ ] win_panel
+ ui:   [x] background [x] floating_text [x] hearts_panel [x] settings_panel [x] streak_panel [x] toast
+       [x] tutorial_hand [ ] win_panel
  menu: [x] menu [x] menu_logo [x] logo_sparkles      map: [ ] level_map [ ] map_path
  leaders: [ ] leaders [ ] leader_rows                lab: [ ] lab [ ] lab_row
  Фаза 5
