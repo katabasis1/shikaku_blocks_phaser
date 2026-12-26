@@ -127,7 +127,7 @@ layout_ok(P, 'снова портрет');
 wp.show_result(12, 2, 500, 9000, 0, 700);
 check(wp.total_label.text === fmt(tr('Рекорд уровня: %s'), HudHeader.format_score(700)), `переигровка без прироста: «${wp.total_label.text}»`);
 // Длинный заголовок на трёх языках влезает; ежедневная задача.
-for (const lang of ['ru', 'en', 'tr']) {
+for (const lang of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
   TranslationServer.set_locale(lang);
   for (const L of [P, A]) {
     wp.arrange(L);
@@ -207,7 +207,7 @@ card.clear();
 check(!card.visible, 'clear не спрятал');
 // Тексты всех глав (и первой главы повтора) на ru / en / tr — без ужатия.
 const shrunk = [];
-for (const loc of ['ru', 'en', 'tr']) {
+for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
   TranslationServer.set_locale(loc);
   for (const lv of [...Chapters.FIRST, LevelPack.count() + 1]) {
     const rows = [[fmt(tr(ChapterCard.HEAD), Chapters.number_of(lv)), ChapterCard.HEAD_FONT], [tr(Chapters.name_of(lv)), ChapterCard.NAME_FONT]];

@@ -94,6 +94,7 @@ def build_fonts():
     text = ''.join(chr(c) for c in range(0x20, 0x7F))
     text += ''.join(chr(c) for c in range(0x410, 0x450)) + 'Ёё'
     text += 'ÇçĞğİıÖöŞşÜüÂâÎîÛû'
+    text += ''.join(chr(c) for c in range(0xC0, 0x100)) + 'ŒœŸ¿¡'  # сессия 26: es, pt, fr (вся Latin-1 + œ)
     text += '«»—–…№×·•’‘“”„−✓✕★☆♥←→↑↓° ' + '\u00a0\u202f\u2009'
     for name in ['nunito_black', 'nunito_extrabold']:
         src = os.path.join(SRC, 'assets/fonts/%s.ttf' % name)

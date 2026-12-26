@@ -87,7 +87,7 @@ check(!sp.visible && got.closed === 2 && root.is_input_handled(), 'Esc — «Н�
 // Языки: заголовок, пояснения ≤ 3 строк, подписи таблеток, карточка не шире CARD_W.
 const saved_loc = TranslationServer.get_locale();
 sp.open(12);
-for (const loc of ['ru', 'en', 'tr']) {
+for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
   TranslationServer.set_locale(loc);
   await frames(2);
   const t = sp.title_label, room = SettingsPanel.CARD_W - 2 * SettingsPanel.CARD_PAD;

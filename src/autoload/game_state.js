@@ -29,7 +29,7 @@ export const GameState = {
   ATTEMPTS_MAX: 30,
   BUS_MUSIC: 'Music',
   BUS_SFX: 'SFX',
-  LANGUAGES: ['ru', 'en', 'tr'],
+  LANGUAGES: ['ru', 'en', 'tr', 'es', 'pt', 'fr'], // сессия 26: + es, pt, fr
   RUSSIAN_SPEAKING: ['ru', 'be', 'kk', 'uk', 'uz'],
 
   level: 1,

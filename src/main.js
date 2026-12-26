@@ -159,7 +159,8 @@ class Boot extends Scene {
     this._ready = true;
 
     // Отладочная сборка (--debug): дерево доступно из консоли браузера и дымовому тесту (tools/smoke_boot.mjs).
-    if (DEBUG) window.__shikaku = { SceneTree, GameState, root };
+    // game/scene — промо-съёмке (tools/promo/): ручной шаг кадра game.step при остановленном цикле.
+    if (DEBUG) window.__shikaku = { SceneTree, GameState, root, game: this.game, scene: this };
     const code = SceneTree.change_scene_to_file(MAIN_SCENE);
     if (code !== 0) throw new Error('main scene not found: ' + MAIN_SCENE);
     // Первый кадр меню — сигнал оболочке (экран загрузки прячется), затем ленивая музыка.

@@ -55,7 +55,7 @@ check(panel.vibration_toggle.visible === GameState.can_vibrate(), 'вибрац�
 const pills = [[panel.close_button, 'ГОТОВО'], [panel.reset_button, 'Сбросить прогресс'], [panel.confirm_reset_button, 'СБРОСИТЬ'],
   [panel.cancel_reset_button, 'ОТМЕНА'], [panel.rate_button, 'ОЦЕНИТЬ ИГРУ'],
   [panel.motion_button, GameState.reduce_motion ? 'Меньше движения: вкл' : 'Меньше движения: выкл']];
-for (const lang of ['en', 'tr', 'ru']) {
+for (const lang of ['en', 'tr', 'ru', 'es', 'pt', 'fr']) {
   TranslationServer.set_locale(lang);
   await frames(2);
   for (const [pb, id] of pills) check(pb.caption.text === tr(id), `${lang}: на таблетке «${pb.caption.text}», ждали «${tr(id)}»`);

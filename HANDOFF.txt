@@ -429,3 +429,72 @@
   363 КБ), smoke_boot dist_dbg OK.
   НЕ СДЕЛАНО/ИДЕИ: в Godot-исходнике кнопка осталась (правился только порт); окно сердец не говорит, что подсказки не
   вернутся; можно добавить флаг Remote Config, если захотят A/B. Обложки с названием (ru/en/tr) — по запросу.
+- [26.12 18:20 сессия 26] НОВАЯ ЗАДАЧА ПОЛЬЗОВАТЕЛЯ: перевести игру ещё на испанский (es), португальский (pt) и
+  французский (fr) в дополнение к ru/en/tr; сделать скриншоты и видео на этих языках, как делали для ru/en/tr.
+  ПРАВИЛО (повторено пользователем): всё сделанное сразу сохранять в Pod и фиксировать в этом журнале.
+  Найдено: в Godot-исходнике скриншоты снимает tests/promo_shots.tscn, видео — tests/promo_video.tscn + tools/promo_video.py,
+  проверка — tools/promo_check.py, тексты страницы — docs/PROMO.md, docs/promo/. Ход работы — записи ниже.
+  [сессия 26, шаг 1] РЕНДЕР В ПЕСОЧНИЦЕ ВОЗМОЖЕН: headless Chromium 92 (npm chrome-aws-lambda@10.1.0 — единственный, что
+  влез в лимит загрузки 50 МБ; официальный chrome-headless-shell ~100 МБ и @sparticuz/chromium>=110 не грузятся).
+  Лежит в Pod: /files/pod/vendor/chromium92/{chromium.tar.br, swiftshader.tar.br, aws.tar.br} (brotli). Распаковка:
+    mkdir -p /tmp/chrome && cd /tmp/chrome && node -e 'const fs=require("fs"),z=require("zlib");for(const[s,d]of[["chromium.tar.br","chromium"],["swiftshader.tar.br","swiftshader.tar"]])fs.writeFileSync(d,z.brotliDecompressSync(fs.readFileSync("/files/pod/vendor/chromium92/"+s)))'
+    chmod +x chromium && mkdir -p swiftshader && tar xf swiftshader.tar -C swiftshader   # libGLESv2.so/libEGL.so ОБЯЗАТЕЛЬНО в ./swiftshader/
+  Флаги: --headless --no-sandbox --no-zygote --use-gl=swiftshader --in-process-gpu --enable-webgl --ignore-gpu-blocklist
+  --disable-dev-shm-usage  -> WebGL 2.0 (SwiftShader). Без папки swiftshader/ — «NO GL».
+  [сессия 26, шаг 2] ПЕРЕВОДЫ es/pt/fr ГОТОВЫ И ВСТРОЕНЫ В ПОРТ (30 тестов зелёные на 6 языках).
+  * Источник правды: tools/i18n_es_pt_fr.py (таблица ru-msgid -> es/pt/fr, все 113 строк Godot en.po, вкл. 22 строки
+    только Godot-версии). `python3 tools/i18n_es_pt_fr.py /tmp/src/shikaku_blocks-main/locale /files/pod/godot_locale`
+    -> /files/pod/godot_locale/{es,pt,fr}.po (готовы и для Godot: положить в locale/, добавить в project.godot
+    internationalization/locale/translations и в game_state.gd LANGUAGES). Порт: скопировать все .po в одну папку и
+    `python3 tools/convert_po.py <папка> src/i18n` -> src/i18n/{es,pt,fr}.js.
+  * pt — бразильский (você), es/fr — на «ты»; fr: неразрывный пробел перед : ! ? ; и в «…» ставит скрипт (fr_typo).
+  * Порт: src/core/i18n.js (+es,pt,fr), GameState.LANGUAGES (+es,pt,fr), HudHeader.format_score (es/pt — «12.345»,
+    fr — «12 345» с NBSP), tools/build_assets.py шрифты (+вся Latin-1 + Œœ¿¡; пересобраны public/assets/fonts/*.woff,
+    +~2 КБ), новый tools/check_glyphs.py (все символы переводов есть в шрифтах — ok).
+  * Тесты: циклы по языкам расширены до ['ru','en','tr','es','pt','fr'] (8 файлов), win_ui — образцы es/pt/fr,
+    hud_header — разряды es/pt/fr. Тест поймал pt «серия под угрозой» в 4 строки — текст укорочен.
+  [сессия 26, шаг 3, 26.12 ~19:00] ПРОМО-СЪЁМКА В БРАУЗЕРЕ — ИНСТРУМЕНТ ГОТОВ (tools/promo/, в Pod).
+  * Песочницу пересоздали: /tmp пустой -> заново шаги 1 (src+vendor) и 26/1 (chromium) по этому журналу.
+  * tools/promo/promo_page.js — порт tests/promo_shots.gd и tests/promo_video.gd (те же уровни 24/135/275/340 и 28->449,
+    тайминги, стрелка мыши, рука для вертикали, затемнение между уровнями, Audio.requested -> events.tsv).
+    tools/promo/entry.js — вход промо-сборки (игра + window.__promo). tools/promo/cdp.mjs — CDP-клиент без npm,
+    tools/promo/run.mjs — водитель (свой http-сервер dist_promo:8790, Chromium CDP 9230).
+  * Правки игры (только отладка): src/main.js — window.__shikaku += {game, scene} при DEBUG; tools/build.mjs — env ENTRY
+    (другая точка входа). Релизная сборка не меняется.
+  * Сборка и съёмка (из /tmp/work/phaser_port = копия /files/pod/phaser_port):
+      ENTRY=tools/promo/entry.js OUT_DIR=dist_promo bun tools/build.mjs --debug
+      node tools/promo/run.mjs shots --lang es,pt,fr --fmt phone   (и --fmt desktop; ~5 с на кадр)
+      node tools/promo/run.mjs video --lang es --fmt horizontal --out /tmp/promo_video   (в фоне через nohup, долго)
+  * Скорость: SwiftShader рисует кадр 1080p на HIGH ~0,5–0,6 с. Скриншоты гоняют логику без отрисовки (SceneTree.frame),
+    рисуют только 4 последних кадра. Ролик рисует каждый кадр -> ~10–15 мин на ролик.
+  * ОСТОРОЖНО: `pkill -f chromium`/`pgrep -af serve` убивают саму bash-команду (совпадение по строке) — используйте
+    `pgrep -x chromium | xargs -r kill -9`.
+  * Проверено: phone_es_1 (NIVEL 24, 7.130, «Bloques restantes: 5») — корректно.
+  [сессия 26, шаг 4] СКРИНШОТЫ es/pt/fr ГОТОВЫ: /files/pod/phaser_port/promo/shots/{phone,desktop}_{es,pt,fr}_{1..4}.png
+  (24 шт.; phone 1080×1920, desktop 1920×1080; уровни 24/135/275/340, блоков 5/7/6/7 — как Godot promo_shots).
+  Просмотрены глазами: заголовок «NIVEL/NÍVEL/NIVEAU N», счёт с разрядами (7.130 / 7 130), «Bloques/Blocos/Blocs
+  restant(e)s», шапка без «Заново». Пересъёмка: см. шаг 3 (run.mjs shots ...).
+
+=== СЕССИЯ 27 (26.12.2026, агент @ролрол): видео es/pt/fr + тексты страницы ===
+Состояние на входе: перевод es/pt/fr и 24 скриншота готовы (сессия 26); видео не сняты; tools/promo/run.mjs в Pod
+ОТСУТСТВОВАЛ (водитель сессии 26 потерялся вместе с /tmp) — написан заново.
+Сделано:
+1. tools/promo/run.mjs — водитель заново: свой http-сервер dist_promo (8790) + Chromium 92 по CDP (9230).
+   shots: node tools/promo/run.mjs shots --lang es,pt,fr --fmt phone,desktop [--only 1] [--out DIR]
+     проверено: phone_es_1 снят заново — совпадает с кадром сессии 26.
+   video: node tools/promo/run.mjs video --lang es,pt,fr --fmt horizontal,vertical --out /tmp/promo_video
+     -> /tmp/promo_video/frames_<fmt>_<lang>/f_%05d.jpg + events.tsv + meta.json, прогресс — progress_<fmt>_<lang>.txt.
+     ~0,8 с на кадр (2 ядра, SwiftShader) -> ~11 мин на ролик, 6 роликов ~1 ч 10 мин. Запуск в фоне:
+       cd /tmp/work/phaser_port && setsid nohup node tools/promo/run.mjs video ... > /tmp/promo_video/run.log 2>&1 < /dev/null &
+     (bash-вызов после этого может «упасть по таймауту» — процесс при этом живёт, проверять pgrep -f run.mjs).
+2. tools/promo/promo_video.py — копия Godot tools/promo_video.py (сборка mp4 + звук по events.tsv), поменяны только
+   пути: звуки/музыка из GODOT_SRC (/tmp/src/shikaku_blocks-main), кадры --frames /tmp/promo_video, mp4 --out promo/video.
+   --selftest проходит. Сборка: python3 tools/promo/promo_video.py --frames /tmp/promo_video --out promo/video
+3. Тексты страницы для вкладок es/pt/fr консоли: promo/STORE_TEXTS_es_pt_fr.txt (для людей) и
+   tools/promo/store_texts.py (источник + проверка как promo_check п.1–4: длины, числа/абзацы/пункты/шаги как en,
+   механики/термины/поворот/3 звезды словами перевода игры, неразрывные пробелы во fr) — «проверка: ок».
+   Названия: es «Bloques por números», pt «Blocos por números», fr «Blocs par numéros» (показать носителям).
+   В «Общем»: «Игра переведена на» + Испанский, Португальский, Французский; строка языков в комментарии разработчика.
+ДАЛЬШЕ: дождаться 6 роликов -> promo_video.py -> promo/video/*.mp4 -> посмотреть кадры -> отметить здесь.
+   [прогресс] horizontal_es.mp4 ГОТОВ -> promo/video/ (1920×1080, 832 кадра = 27,7 с, H.264 + AAC, 9,5 МБ, промахов 0,
+   звуков 58, громкость mean −18,6 dB / max −1,3 dB; --check ок). meta/events — promo/video/meta/.

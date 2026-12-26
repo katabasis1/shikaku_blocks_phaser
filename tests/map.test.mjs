@@ -264,7 +264,7 @@ path = map.path;
   const total = LevelPack.count();
   const heads = [...Chapters.FIRST, total + 1, total + 1 + Chapters.LOOP_SPAN * 5];
   let wide = '', wide_w = 0, fit_ok = true;
-  for (const loc of ['ru', 'en', 'tr']) {
+  for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
     TranslationServer.set_locale(loc);
     for (const lv of heads) {
       const text = path.banner_text(lv);

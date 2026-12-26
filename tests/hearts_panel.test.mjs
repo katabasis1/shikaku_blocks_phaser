@@ -108,7 +108,7 @@ panel._unhandled_input(e);
 check(panel.visible && root.is_input_handled(), 'Esc не закрывает окно и не доходит до игры');
 // Переводы и заголовок.
 panel.open(Offer.AD, 3);
-for (const lang of ['en', 'tr', 'ru']) {
+for (const lang of ['en', 'tr', 'ru', 'es', 'pt', 'fr']) {
   TranslationServer.set_locale(lang);
   await frames(2);
   const f = panel.title_label.get_theme_font('font'), title = tr('СЕРДЦА ЗАКОНЧИЛИСЬ');

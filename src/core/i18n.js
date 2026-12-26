@@ -1,8 +1,11 @@
 // TranslationServer + tr(): ключ — русский msgid, запасной язык — ru (project.godot: locale/fallback="ru").
 import en from '../i18n/en.js';
 import tr_ from '../i18n/tr.js';
+import es from '../i18n/es.js';
+import pt from '../i18n/pt.js';
+import fr from '../i18n/fr.js';
 import { Signal } from './signal.js';
-const TABLES = { en, tr: tr_ };
+const TABLES = { en, tr: tr_, es, pt, fr }; // сессия 26: + es, pt (бразильский), fr
 let locale = 'ru';
 export const TranslationServer = {
   changed: new Signal(), // NOTIFICATION_TRANSLATION_CHANGED

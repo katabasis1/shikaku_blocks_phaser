@@ -25,7 +25,7 @@ await $`python3 ${path.join(ROOT, 'tools/gen_res_index.py')}`.quiet();
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync(path.join(ROOT, 'public'), OUT, { recursive: true });
 const r = await Bun.build({
-  entrypoints: [path.join(ROOT, 'src/main.js')], outdir: OUT, naming: 'game.js', target: 'browser', format: 'iife',
+  entrypoints: [process.env.ENTRY ? path.resolve(ROOT, process.env.ENTRY) : path.join(ROOT, 'src/main.js')], outdir: OUT, naming: 'game.js', target: 'browser', format: 'iife',
   minify: !DEBUG, sourcemap: DEBUG ? 'linked' : 'none', plugins: [plugin],
   define: { __DEBUG__: DEBUG ? 'true' : 'false', 'process.env.NODE_ENV': DEBUG ? '"development"' : '"production"' },
 });

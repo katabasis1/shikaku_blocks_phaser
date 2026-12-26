@@ -86,7 +86,7 @@ export class HudHeader extends Control {
     let sep = '\u00A0';
     const locale = TranslationServer.get_locale();
     if (locale.startsWith('en')) sep = ',';
-    else if (locale.startsWith('tr')) sep = '.';
+    else if (locale.startsWith('tr') || locale.startsWith('es') || locale.startsWith('pt')) sep = '.'; // сессия 26: es, pt — точка; fr — пробел
     let out = '';
     while (digits.length > 3) {
       out = sep + digits.slice(-3) + out;

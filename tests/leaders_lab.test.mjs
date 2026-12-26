@@ -172,7 +172,7 @@ await frames(2);
 check(screen.shown.length === 1 && screen.shown[0].score === GameState.daily_current_streak(), 'лидеры вне Яндекса: серия — местная');
 {
   const loc0 = TranslationServer.get_locale();
-  for (const loc of ['en', 'tr']) {
+  for (const loc of ['en', 'tr', 'es', 'pt', 'fr']) {
     TranslationServer.set_locale(loc);
     await frames(1);
     check(screen.score_tab.caption.text === tr('ОЧКИ') && screen.streak_tab.caption.text === tr('СЕРИЯ')
@@ -258,7 +258,7 @@ check(same(scenes, [LabScreen.MENU_SCENE]), '«Лаборатория»: Esc —
 LabLevels.requested_mechanic = ''; LabLevels.requested_index = 0;
 {
   const loc0 = TranslationServer.get_locale();
-  for (const loc of ['ru', 'en', 'tr']) {
+  for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
     TranslationServer.set_locale(loc);
     await frames(2);
     const last = lab.cards_box.get_child(lab.cards_box.get_child_count() - 1);

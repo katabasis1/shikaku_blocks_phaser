@@ -183,7 +183,7 @@ menu.size = new Vector2(720, 1280);
 {
   const saved = TranslationServer.get_locale();
   const font = pb.get_theme_font('font');
-  for (const loc of ['ru', 'en', 'tr']) {
+  for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
     TranslationServer.set_locale(loc);
     await frames(1);
     check(pb.sub_caption.text === fmt(tr('УРОВЕНЬ %d'), GameState.level) && pb.caption.text === tr('ИГРАТЬ'), `${loc}: «ИГРАТЬ» не переведена`);
@@ -312,7 +312,7 @@ GameState.reset_progress();
   const saved_loc = TranslationServer.get_locale();
   Menu._freeze_declined = '';
   sp.open(12);
-  for (const loc of ['ru', 'en', 'tr']) {
+  for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
     TranslationServer.set_locale(loc);
     await frames(2);
     const t = sp.title_label;

@@ -63,6 +63,13 @@ const SAMPLES = {
     'Number %d: short text', 'One more message — with a dash in the middle'],
   tr: ['Test için orta uzunlukta bir mesaj', 'Uzun bir mesaj: iki satıra bölünür',
     'Sayı %d: kısa metin', 'Bir mesaj daha — satırın ortasında tire ile'],
+  // сессия 26
+  es: ['Un mensaje de longitud media para probar', 'Un mensaje largo: se divide en dos líneas',
+    'Número %d: texto corto', 'Otro mensaje más — con un guion en medio'],
+  pt: ['Uma mensagem de tamanho médio para teste', 'Uma mensagem longa: divide em duas linhas',
+    'Número %d: texto curto', 'Mais uma mensagem — com travessão no meio'],
+  fr: ['Un message de longueur moyenne à tester', 'Un long message\u00a0: il tient sur deux lignes',
+    'Nombre %d\u00a0: texte court', 'Encore un message — avec un tiret au milieu'],
 };
 const line_h = font.get_height(fs);
 const pad = sb.get_minimum_size();
@@ -75,7 +82,7 @@ for (const screen of [new Vector2(720, 1280), new Vector2(2276, 1280)]) {
   t.place(area);
   check(near(t.text_room(), area.size.x - pad.x), `${tag}: место текста ${t.text_room()}`);
   let widest = 0;
-  for (const lang of ['ru', 'en', 'tr']) {
+  for (const lang of ['ru', 'en', 'tr', 'es', 'pt', 'fr']) {
     TranslationServer.set_locale(lang);
     for (const msg of SAMPLES[lang]) {
       let text = msg;
