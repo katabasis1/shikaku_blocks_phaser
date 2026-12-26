@@ -12,6 +12,7 @@ import { rasterize_text, text_key } from './text.js';
 import { VERT_SRC, FRAG_PRELUDE, FRAG_DEFAULT } from './shader_prelude.js';
 import { SubViewport, ViewportTexture, UPDATE_DISABLED, UPDATE_ONCE, CLEAR_MODE_NEVER, CLEAR_MODE_ONCE } from './viewport.js';
 import * as G from './render_geom.js';
+import { Perf } from '../core/perf.js';
 
 // F — float на вершину; MAXV — предел вершин одного куска геометрии (защита); RING — пар буферов по кругу.
 const F = 10, MAXV = 65532, RING = 4;
@@ -87,7 +88,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    if (src) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); Perf.upload(src.width * src.height); }
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -109,6 +110,7 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    Perf.upload(src.width * src.height);
   }
   // Область текстуры: { gl, u0, v0, u1, v1, w, h } (w, h — размер в пикселях текстуры Godot).
   texinfo(t) {
@@ -151,6 +153,7 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, fr.x);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, fr.y);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fr.w, fr.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, im.src);
+    Perf.upload(fr.w * fr.h);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
@@ -329,11 +332,11 @@ export class Renderer {
     const q = Math.min(8, Math.max(0.25, Math.pow(2, Math.ceil(Math.log2(scale) * 4) / 4)));
     let t = this.text.get(e.key);
     if (t && (q > t.scale * 1.01 || q < t.scale * 0.6)) {
-      const r = rasterize_text(e.text, q, this._tcv || (this._tcv = document.createElement('canvas')));
+      const r = rasterize_text(e.text, q, this._tcv || (this._tcv = document.createElement('canvas'))); Perf.text();
       this._reupload(t.gl, r.canvas);
       Object.assign(t, { ox: r.ox, oy: r.oy, w: r.w, h: r.h, scale: q });
     } else if (!t) {
-      const r = rasterize_text(e.text, q, this._tcv || (this._tcv = document.createElement('canvas')));
+      const r = rasterize_text(e.text, q, this._tcv || (this._tcv = document.createElement('canvas'))); Perf.text();
       t = { gl: this._tex_from(r.canvas), ox: r.ox, oy: r.oy, w: r.w, h: r.h, scale: q, last: 0 };
       this.text.set(e.key, t);
     }

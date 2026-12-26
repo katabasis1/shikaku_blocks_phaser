@@ -42,6 +42,7 @@ import { YSDK } from './autoload/ysdk.js';
 import { Transition } from './autoload/transition.js';
 import { Quality } from './autoload/quality.js';
 import { DEBUG } from './core/env.js';
+import { Perf } from './core/perf.js';
 
 const BASE_W = 720, BASE_H = 1280;                       // display/window/size/viewport_*
 const CLEAR = new Color(0.482, 0.325, 0.878, 1);         // rendering/environment/defaults/default_clear_color
@@ -130,10 +131,28 @@ class Boot extends Scene {
 
     // Дерево рисует Extern поверх пустой сцены Phaser.
     const ext = new Extern(this);
+    // Режим «без отрисовки» (Perf.mode 1, отладка): вместо дерева — только счётчик кадров. Если так становится
+    // плавно, тормозит отрисовка (видеочип или вызовы WebGL); если нет — логика, браузер или оболочка.
+    const meter_only = { _all_children: () => (Quality.meter ? [Quality.meter] : []) };
+    const px = new Uint8Array(4);
     ext.render = (renderer, dc) => {
       const fb = dc.framebuffer ? dc.framebuffer.webGLFramebuffer : null;
       R.time = (R.time + this._dt) % 3600;
-      R.render_root(root, fb, dc.width, dc.height, root.zoom, CLEAR); // Quality: низкое -> VIEWPORT
+      const t0 = performance.now();
+      if (Perf.mode === 1) {
+        meter_only.content_scale_mode = root.content_scale_mode; meter_only.size = root.size;
+        R.render_root(meter_only, fb, dc.width, dc.height, root.zoom, CLEAR);
+      } else {
+        R.render_root(root, fb, dc.width, dc.height, root.zoom, CLEAR); // Quality: низкое -> VIEWPORT
+      }
+      const t1 = performance.now();
+      Perf.render(t1 - t0);
+      // Проба видеочипа: readPixels 1×1 ждёт, пока видеочип дорисует всё отправленное (раз в секунду).
+      if (Perf.gpu_due(t1)) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        Perf.gpu_ms = performance.now() - t1;
+      }
     };
     this.add.existing(ext);
     this._dt = 0;
@@ -154,21 +173,29 @@ class Boot extends Scene {
     if (!this._ready) return;
     const dt = Math.min(MAX_DT, Math.max(0, this.game.loop.rawDelta / 1000));
     this._dt = dt;
+    const t0 = performance.now();
+    Perf.begin(t0);
     SceneTree.frame(dt);
+    Perf.logic(performance.now() - t0);
   }
 }
 
 function start() {
   const v = boot.view ? boot.view() : null;
-  // Без раскладки оболочки — тот же потолок плотности, что в public/index.html (pixelRatio).
+  // Без раскладки оболочки — та же плотность, что в public/index.html (pixelRatio).
   const W = window.innerWidth, H = window.innerHeight;
-  const dpr = boot.pixelRatio ? boot.pixelRatio(W, H) : Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = boot.pixelRatio ? boot.pixelRatio(W, H) : (window.devicePixelRatio || 1);
   const cw = v ? v.cw : Math.max(1, Math.round(W * dpr));
   const ch = v ? v.ch : Math.max(1, Math.round(H * dpr));
   canvas.width = cw; canvas.height = ch;
   // WebGL2 создаём сами (шейдеры Godot — GLSL ES 3.00) и отдаём Phaser.
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: true, stencil: false, depth: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+  // powerPreference — по умолчанию (правка 26.12): с 'high-performance' Safari iOS 15.5–17 включал медленную загрузку
+  // текстур через промежуточный буфер (WebKit bug 276959, исправлено в WebKit 281856@main), у похожих игр — в разы
+  // меньше к/с. На ПК с двумя видеокартами 'default' может выбрать встроенную — для нашей 2D-игры её хватает.
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: true, stencil: false, depth: false, preserveDrawingBuffer: false });
   if (!gl) { const e = new Error('WebGL2 is not supported'); if (boot.failed) boot.failed(e); throw e; }
+  const attrs = gl.getContextAttributes ? gl.getContextAttributes() : null;
+  Perf.pp = (attrs && attrs.powerPreference) || 'default';
   return new Game({
     type: CONST.WEBGL,
     canvas,
