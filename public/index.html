@@ -266,7 +266,20 @@ var METRIKA_ID = 113726044;
 	const frame = document.getElementById('frame');
 	let clip = null;  // видимая часть окна {x, y, w, h} или null — видно всё окно
 	let view = null;  // последняя раскладка холста {x, y, w, h, dpr, cw, ch} (для игры)
-	window.ShikakuBoot = { onResize: null, view: function () { return view; }, fit: function () { fit(); } };
+	// Плотность пикселей буфера (правка 26.12, «тормозит на iPhone X»). Раньше буфер = CSS-размер × devicePixelRatio,
+	// а у iPhone X он 3: ~1125×1900 px (2,1 млн) при базе игры 720×1280 — каждый шейдер на весь экран работал в 2,3 раза
+	// больше нужного. Потолок: не выше 2 и буфер не больше 1,6 млн px, но не ниже 1 (иначе на ПК мыло).
+	const MAX_DPR = 2, MAX_PIXELS = 1.6e6;
+	function pixelRatio(w, h) {
+		const real = window.devicePixelRatio || 1;
+		let dpr = Math.min(real, MAX_DPR);
+		if (w > 0 && h > 0 && w * h * dpr * dpr > MAX_PIXELS) {
+			dpr = Math.max(Math.min(real, 1), Math.sqrt(MAX_PIXELS / (w * h)));
+		}
+		return dpr;
+	}
+	window.ShikakuBoot = { onResize: null, view: function () { return view; }, fit: function () { fit(); },
+		pixelRatio: pixelRatio };
 	function place(el, x, y, w, h) {
 		if (!el || !el.style) { return; }
 		el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px';
@@ -283,7 +296,7 @@ var METRIKA_ID = 113726044;
 			x = Math.max(0, clip.x); y = Math.max(0, clip.y);
 			w = Math.min(clip.w, W - x); h = Math.min(clip.h, H - y);
 		}
-		const dpr = window.devicePixelRatio || 1;
+		const dpr = pixelRatio(w, h);
 		const cw = Math.max(1, Math.round(w * dpr));
 		const ch = Math.max(1, Math.round(h * dpr));
 		place(canvas, x, y, w, h);

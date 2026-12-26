@@ -13,7 +13,8 @@ import { VERT_SRC, FRAG_PRELUDE, FRAG_DEFAULT } from './shader_prelude.js';
 import { SubViewport, ViewportTexture, UPDATE_DISABLED, UPDATE_ONCE, CLEAR_MODE_NEVER, CLEAR_MODE_ONCE } from './viewport.js';
 import * as G from './render_geom.js';
 
-const F = 10, MAXV = 65532;
+// F — float на вершину; MAXV — предел вершин одного куска геометрии (защита); RING — пар буферов по кругу.
+const F = 10, MAXV = 65532, RING = 4;
 const WHITE_TI = { u0: 0, v0: 0, u1: 1, v1: 1, w: 1, h: 1 };
 // CanvasItem.TextureFilter Godot: 0 — как у родителя, 2 — LINEAR, 3..6 — *_WITH_MIPMAPS (NEAREST/LINEAR, анизотропные).
 const TF_LINEAR = 2, TF_NEAREST_MIPMAPS = 3;
@@ -42,21 +43,31 @@ export class Renderer {
   }
   _init() {
     const gl = this.gl;
-    this.vdata = new Float32Array(F * (MAXV + 4));
-    this.idata = new Uint16Array(MAXV * 3);
-    this.vao = gl.createVertexArray();
-    gl.bindVertexArray(this.vao);
-    this.vbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, this.vdata.byteLength, gl.DYNAMIC_DRAW);
-    this.ibo = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.idata.byteLength, gl.DYNAMIC_DRAW);
+    // Геометрия всего холста копится в одном массиве и заливается в GPU ОДИН раз за проход (_submit), затем
+    // рисуется пачками со смещением. Раньше каждая пачка (~30 за кадр) делала bufferSubData в один и тот же буфер
+    // на 2,6 МБ, который GPU ещё читал: в Safari (WebGL поверх Metal, ANGLE) это каждый раз новый буфер в памяти,
+    // а после 64 МБ за кадр — ожидание GPU. На iPhone X ~5 к/с при любом качестве. Теперь — bufferData (старое
+    // содержимое отбрасывается, без копирования) в одну из RING пар буферов по кругу, индексы 32-битные.
+    this.vdata = new Float32Array(F * 8192);
+    this.idata = new Uint32Array(8192 * 3);
+    this.ring = [];
     const S = F * 4;
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, S, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, S, 8);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, S, 16);
-    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, S, 24);
+    for (let i = 0; i < RING; i++) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      const ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, S, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, S, 8);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, S, 16);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, S, 24);
+      this.ring.push({ vao, vbo, ibo });
+    }
+    this.ring_i = 0;
+    this.cmds = [];   // пачки прохода: { st (состояние _state), i0, n }
+    this.i0 = 0;      // начало текущей пачки в idata
     gl.bindVertexArray(null);
     this.white = this._tex_from(null);
     // Mipmap для картинок (атлас иконок): у текстуры свой фильтр LINEAR, а узлам с texture_filter *_WITH_MIPMAPS
@@ -192,9 +203,28 @@ export class Renderer {
     this.flush();
     this.cur = { prog, tex, ti, mat, clip, blend, mip };
   }
+  // Закрыть текущую пачку (рисуется в _submit).
   flush() {
     const c = this.cur;
-    if (!c || this.ni === 0) { this.nv = 0; this.ni = 0; return; }
+    if (c && this.ni > this.i0) this.cmds.push({ st: c, i0: this.i0, n: this.ni - this.i0 });
+    this.i0 = this.ni;
+  }
+  // Залить геометрию прохода одним bufferData и нарисовать пачки.
+  _submit() {
+    const cmds = this.cmds;
+    if (!cmds.length) { this.nv = 0; this.ni = 0; this.i0 = 0; return; }
+    const gl = this.gl, R = this.ring[this.ring_i];
+    this.ring_i = (this.ring_i + 1) % RING;
+    gl.bindVertexArray(R.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, this.vdata.subarray(0, this.nv * F), gl.STREAM_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.idata.subarray(0, this.ni), gl.STREAM_DRAW);
+    this.stats.verts += this.nv;
+    for (const k of cmds) this._draw_cmd(k.st, k.i0, k.n);
+    this.cmds = [];
+    this.nv = 0; this.ni = 0; this.i0 = 0;
+  }
+  _draw_cmd(c, i0, n) {
     const gl = this.gl;
     gl.useProgram(c.prog.p);
     const u = c.prog.u;
@@ -212,13 +242,19 @@ export class Renderer {
       gl.scissor(x0, this.flip ? this.bh - y1 : y0, w, h);
     } else gl.disable(gl.SCISSOR_TEST);
     set_blend(gl, c.blend);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.vdata, 0, this.nv * F);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, this.idata, 0, this.ni);
-    gl.drawElements(gl.TRIANGLES, this.ni, gl.UNSIGNED_SHORT, 0);
-    this.stats.draws++; this.stats.verts += this.nv;
-    this.nv = 0; this.ni = 0;
+    gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, i0 * 4);
+    this.stats.draws++;
+  }
+  // Запас места в vdata/idata (растёт удвоением, данные прохода сохраняются).
+  _reserve(nv, ni) {
+    if (nv * F > this.vdata.length) {
+      let cap = this.vdata.length; while (cap < nv * F) cap *= 2;
+      const a = new Float32Array(cap); a.set(this.vdata.subarray(0, this.nv * F)); this.vdata = a;
+    }
+    if (ni > this.idata.length) {
+      let cap = this.idata.length; while (cap < ni) cap *= 2;
+      const a = new Uint32Array(cap); a.set(this.idata.subarray(0, this.ni)); this.idata = a;
+    }
   }
   _uniforms(pr, mat, ti) {
     const gl = this.gl, u = pr.u, d = pr.def;
@@ -249,7 +285,7 @@ export class Renderer {
     const n = piece.n;
     if (!n) return;
     if (n > MAXV) return; // не бывает при наших командах
-    if (this.nv + n > MAXV) { const c = this.cur; this.flush(); this.cur = c; }
+    this._reserve(this.nv + n, this.ni + piece.i.length);
     const v = piece.v, vd = this.vdata, base = this.nv;
     let o = base * F;
     for (let k = 0; k < v.length; k += F) {
@@ -386,6 +422,7 @@ export class Renderer {
     all.sort((a, b) => a.layer - b.layer || a.o - b.o);
     for (const c of all) this._draw_ents(c.ents);
     this.flush();
+    this._submit();
     this.cur = null;
     this.gl.bindSampler(0, null); // блок 0 общий с Phaser: его текстуры — со своими фильтрами
   }
@@ -396,7 +433,6 @@ export class Renderer {
     const gl = this.gl;
     this.frame++;
     this.stats.draws = 0; this.stats.verts = 0;
-    gl.bindVertexArray(this.vao);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.STENCIL_TEST);
     gl.enable(gl.BLEND);
     gl.colorMask(true, true, true, true);

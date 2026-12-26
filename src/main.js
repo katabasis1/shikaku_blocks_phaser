@@ -160,8 +160,11 @@ class Boot extends Scene {
 
 function start() {
   const v = boot.view ? boot.view() : null;
-  const cw = v ? v.cw : Math.round(window.innerWidth * (window.devicePixelRatio || 1));
-  const ch = v ? v.ch : Math.round(window.innerHeight * (window.devicePixelRatio || 1));
+  // Без раскладки оболочки — тот же потолок плотности, что в public/index.html (pixelRatio).
+  const W = window.innerWidth, H = window.innerHeight;
+  const dpr = boot.pixelRatio ? boot.pixelRatio(W, H) : Math.min(window.devicePixelRatio || 1, 2);
+  const cw = v ? v.cw : Math.max(1, Math.round(W * dpr));
+  const ch = v ? v.ch : Math.max(1, Math.round(H * dpr));
   canvas.width = cw; canvas.height = ch;
   // WebGL2 создаём сами (шейдеры Godot — GLSL ES 3.00) и отдаём Phaser.
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: true, stencil: false, depth: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });

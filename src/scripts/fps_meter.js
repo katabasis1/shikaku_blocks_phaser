@@ -49,8 +49,17 @@ export class FpsMeter extends CanvasLayer {
     this._t = 0.0;
     const manual = Q && Q.auto ? '' : ' (вручную)';
     const off = JUICE.effects_off() ? ' · эффекты: выкл.' : '';
-    this.label.text = `${Math.round(Tree.fps)} к/с · качество: ${Q ? Q.level_name() : '?'}${manual} · частиц ${FpsMeter.live_particles()}${off}`;
+    this.label.text = `${Math.round(Tree.fps)} к/с · качество: ${Q ? Q.level_name() : '?'}${manual} · частиц ${FpsMeter.live_particles()}${off}${FpsMeter.buffer_text()}`;
     this.label.reset_size();
+  }
+  // Буфер холста и его плотность (проверка потолка pixelRatio в public/index.html): « · 750×1270 ×2/3».
+  static buffer_text() {
+    const c = typeof document !== 'undefined' ? document.getElementById('canvas') : null;
+    if (!c || !c.getBoundingClientRect) return '';
+    const r = c.getBoundingClientRect();
+    const k = r.width > 0 ? Math.round(c.width / r.width * 100) / 100 : 0;
+    const real = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    return ` · ${c.width}×${c.height} ×${k}/${Math.round(real * 100) / 100}`;
   }
   // Частицы в воздухе: вспышки всех узлов Juice (группа juice) и кусочки конфетти (группа confetti).
   static live_particles() {
