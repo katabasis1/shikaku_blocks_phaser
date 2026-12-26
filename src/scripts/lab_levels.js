@@ -3,7 +3,7 @@ import * as DATA from './lab_levels_data.js';
 import { LevelPack } from './level_pack.js';
 
 export const LabLevels = {
-  SCENE: 'lab',
+  SCENE: 'res://scenes/lab/lab.tscn',
   NAME: 'ЛАБОРАТОРИЯ',
   TITLES: { unknown: 'Число «?»', holes: 'Препятствия', tints: 'Цветные клетки', pinned: 'Закреплённый блок' },
   HEADS: { unknown: 'ЧИСЛО «?»', holes: 'ПРЕПЯТСТВИЯ', tints: 'ЦВЕТНЫЕ', pinned: 'ЗАКРЕПЛЁН' },

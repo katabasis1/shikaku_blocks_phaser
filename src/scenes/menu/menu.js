@@ -1,0 +1,317 @@
+// Порт scenes/menu/menu.gd (extends Control, без class_name): главное меню (docs/STYLE.md, раздел 11.1).
+// Колонна Content 720×1280 по центру экрана: логотип (MenuLogo), «ИГРАТЬ» (зелёная PillButton, вторая строка
+// «УРОВЕНЬ N»), светлые «ЗАДАЧА ДНЯ» (вторая строка — живая серия) и «УРОВНИ». Сверху по центру — счёт со звездой
+// (HudHeader.layout_score_row), справа — шестерёнка (SettingsPanel), слева — кубок (лидеры). В отладочной сборке под
+// «УРОВНЯМИ» — «ЛАБОРАТОРИЯ» (создаётся в коде).
+// Первый запуск (20.6): меню — первая сцена запуска, но игрок без прогресса его не видит — сразу уровень 1; в Яндекс
+// Играх сначала ждём облако (не дольше FIRST_LAUNCH_CLOUD_WAIT_MS). Решает только меню — первая сцена запуска.
+// «Заморозка» серии (21.4): пропущен ровно вчерашний день — «СЕРИЯ N · СПАСТИ», нажатие открывает StreakPanel;
+// «Спасти серию» — реклама за награду, «Начать новую серию» — задача дня без спасения (_freeze_declined).
+// Отличия от GDScript: static var -> статические поля Menu; _on_resized -> _on_menu_resized (имя занято Control —
+// перекрытие ломало сигнал resized у самого меню); NOTIFICATION_TRANSLATION_CHANGED — через TranslationServer.changed;
+// await process_frame -> SceneTree.next_frame().
+import { Control, FOCUS_NONE } from '../../gd/control.js';
+import { NOTIFICATION_TRANSLATION_CHANGED, SceneTree } from '../../gd/node.js';
+import { register_script } from '../../gd/scene.js';
+import { Rect2, Vector2 } from '../../gd/math.js';
+import { KEY_ENTER, KEY_KP_ENTER } from '../../gd/input.js';
+import { TranslationServer, tr, fmt } from '../../core/i18n.js';
+import { OS, Time } from '../../core/env.js';
+import { GameState } from '../../autoload/game_state.js';
+import { Audio } from '../../autoload/audio.js';
+import { YSDK } from '../../autoload/ysdk.js';
+import { Analytics } from '../../autoload/analytics.js';
+import { Transition } from '../../autoload/transition.js';
+import { Desktop } from '../../scripts/desktop.js';
+import { DailyChallenge } from '../../scripts/daily_challenge.js';
+import { GameLayout } from '../../scripts/game_layout.js';
+import { LabLevels } from '../../scripts/lab_levels.js';
+import { PillButton, Tone } from '../../scripts/pill_button.js';
+import { TexShadow } from '../../scripts/tex_shadow.js';
+import { HudHeader } from '../game/hud_header.js';
+import { SettingsPanel } from '../ui/settings_panel.js';
+import { StreakPanel } from '../ui/streak_panel.js';
+import { HeartsPanel } from '../ui/hearts_panel.js';
+import './menu_logo.js';
+
+const GAME_SCENE = 'res://scenes/game/game.tscn';
+const MAP_SCENE = 'res://scenes/map/level_map.tscn';
+const LEADERS_SCENE = 'res://scenes/leaders/leaders.tscn';
+// Кнопка «Лаборатории» (только отладочная сборка): место в колонне под «УРОВНЯМИ», размер подписи.
+const LAB_RECT = new Rect2(200.0, 1154.0, 320.0, 84.0);
+const LAB_FONT = 34;
+// Счёт в верхнем ряду — размер шрифта (у шапки игры 38: здесь он один в ряду).
+const SCORE_SIZE = 44;
+// Первый запуск (20.6): сколько ждать ответа облака, мс, и за сколько проявить меню, если прогресс пришёл, с.
+const FIRST_LAUNCH_CLOUD_WAIT_MS = 1500;
+const FIRST_LAUNCH_REVEAL = 0.25;
+
+export class Menu extends Control {
+  static _gd_class = 'Control';
+  static GAME_SCENE = GAME_SCENE; static MAP_SCENE = MAP_SCENE; static LEADERS_SCENE = LEADERS_SCENE;
+  static LAB_RECT = LAB_RECT; static LAB_FONT = LAB_FONT; static SCORE_SIZE = SCORE_SIZE;
+  static FIRST_LAUNCH_CLOUD_WAIT_MS = FIRST_LAUNCH_CLOUD_WAIT_MS; static FIRST_LAUNCH_REVEAL = FIRST_LAUNCH_REVEAL;
+  // Первая сцена этого запуска уже была (решение о первом запуске — один раз за запуск).
+  static _launch_checked = false;
+  // «Начать новую серию» (21.4): дата (UTC), на которую игрок отказался спасать серию.
+  static _freeze_declined = '';
+
+  constructor() {
+    super();
+    this.star_shadow = null;
+    this.lab_button = null; // «ЛАБОРАТОРИЯ»; null — сборка не отладочная
+    this.launching = false; // идёт первый запуск: меню скрыто, ждём облако
+  }
+
+  _ready() {
+    const n = (p) => this.get_node(p);
+    this.content = n('Content');
+    this.logo = n('%Logo');
+    this.score_row = n('%ScoreRow');
+    this.star = n('%StarIcon');
+    this.score_label = n('%ScoreLabel');
+    this.play_button = n('%PlayButton');
+    this.daily_button = n('%DailyButton');
+    this.levels_button = n('%LevelsButton');
+    this.settings_button = n('%SettingsButton');
+    this.leaders_button = n('%LeadersButton');
+    this.settings_panel = n('%SettingsPanel');
+    this.streak_panel = n('%StreakPanel');
+    this.anim = n('AnimationPlayer');
+
+    this.star_shadow = TexShadow.attach(this.star, Vector2.ZERO, 0.0, HudHeader.STAR_SHADOW, HudHeader.STAR_SHADOW_ALPHA);
+    this.play_button.pressed.connect(() => this._on_play_pressed(), this);
+    this.daily_button.pressed.connect(() => this._on_daily_pressed(), this);
+    this.levels_button.pressed.connect(() => this._on_levels_pressed(), this);
+    this.settings_button.pressed.connect(() => this._on_settings_pressed(), this);
+    this.leaders_button.pressed.connect(() => this._on_leaders_pressed(), this);
+    this.streak_panel.save_pressed.connect(() => this._on_streak_save(), this);
+    this.streak_panel.new_streak_pressed.connect(() => this._on_streak_new(), this);
+    if (OS.is_debug_build()) this.lab_button = this.make_lab_button();
+    // Наведение и курсор-«рука»; масштаб «Играть» ведёт дыхание (анимация idle) — ей только курсор.
+    Desktop.add_hover_all(this, [this.play_button]);
+    // Колонна одна в обеих раскладках, но режим помним: игра начнёт с него (гистерезис).
+    this.resized.connect(() => this._on_menu_resized(), this);
+    this._on_menu_resized();
+    this.score_row.resized.connect(() => this._layout_score(), this);
+    // Облачное сохранение или сброс в настройках меняют прогресс, пока открыто меню.
+    GameState.progress_changed.connect(() => this._refresh(), this);
+    TranslationServer.changed.connect(() => this._notification(NOTIFICATION_TRANSLATION_CHANGED), this);
+    this._refresh();
+    this.anim.play('idle');
+    if (this._claim_launch() && !GameState.has_progress()) {
+      this._first_launch();
+      return;
+    }
+    this._announce_ready();
+  }
+
+  // Меню на экране — игра загружена (Яндекс: LoadingAPI.ready; Метрика: game_ready один раз за запуск).
+  _announce_ready() {
+    YSDK.loading_ready();
+    Analytics.game_ready();
+  }
+
+  // Меню — первая сцена этого запуска (20.6)? true — один раз за запуск: сцена запуска текущая и пришла не шторкой.
+  _claim_launch() {
+    const first = !Menu._launch_checked && this.get_tree().current_scene === this && !Transition.is_busy();
+    Menu._launch_checked = true;
+    return first;
+  }
+
+  // Первый запуск без прогресса (20.6): меню скрыто, ждём облако. Прогресса нет — сразу уровень; пришёл — проявляем.
+  async _first_launch() {
+    this.launching = true;
+    this.set_ui_visible(false);
+    const t0 = Time.get_ticks_msec();
+    while (YSDK.cloud_pending() && Time.get_ticks_msec() - t0 < FIRST_LAUNCH_CLOUD_WAIT_MS) {
+      await SceneTree.next_frame();
+    }
+    if (!this.is_inside_tree()) return;
+    if (!GameState.has_progress()) {
+      Transition.change_scene_now(GAME_SCENE);
+      return;
+    }
+    this.launching = false;
+    this.set_ui_visible(true);
+    for (const c of this.ui_nodes()) {
+      c.modulate.a = 0.0;
+      this.create_tween().tween_property(c, 'modulate:a', 1.0, FIRST_LAUNCH_REVEAL);
+    }
+    this._announce_ready();
+  }
+
+  // Всё меню поверх фона: колонна, счёт, шестерёнка, кубок (первый запуск их прячет).
+  ui_nodes() {
+    return [this.content, this.score_row, this.settings_button, this.leaders_button];
+  }
+
+  set_ui_visible(on) {
+    for (const c of this.ui_nodes()) c.visible = on;
+  }
+
+  _on_menu_resized() {
+    GameLayout.last_landscape = GameLayout.pick(this.size, GameLayout.last_landscape);
+  }
+
+  // Enter — «Играть». Открытые настройки ловят ввод сами; в первый запуск меню скрыто — Enter не действует.
+  _unhandled_input(event) {
+    if (this.launching || this.streak_panel.visible) return;
+    if (Desktop.key_pressed(event, KEY_ENTER) || Desktop.key_pressed(event, KEY_KP_ENTER)) {
+      this.get_viewport().set_input_as_handled();
+      this._on_play_pressed();
+    }
+  }
+
+  _notification(what) {
+    if (what === NOTIFICATION_TRANSLATION_CHANGED && this.is_node_ready()) this._refresh();
+  }
+
+  // Уровень на кнопке, счёт (разряды — по языку).
+  _refresh() {
+    this.play_button.subtitle = fmt(tr('УРОВЕНЬ %d'), GameState.level);
+    this.daily_button.subtitle = this.daily_subtitle();
+    this.score_label.text = HudHeader.format_score(GameState.total_score);
+    this._layout_score();
+  }
+
+  // Вторая строка «ЗАДАЧИ ДНЯ»: живая серия, сегодня пройдена — «· ГОТОВО», можно спасти — «СЕРИЯ N · СПАСТИ».
+  daily_subtitle() {
+    const frozen = this.freeze_offer();
+    if (frozen > 0) return fmt(tr('СЕРИЯ %d · СПАСТИ'), frozen);
+    const streak = GameState.daily_current_streak();
+    if (GameState.daily_is_completed()) return fmt(tr('СЕРИЯ %d · ГОТОВО'), streak);
+    return fmt(tr('СЕРИЯ %d'), streak);
+  }
+
+  // Какую серию предложить спасти за рекламу (21.4); 0 — не предлагать.
+  freeze_offer() {
+    if (!YSDK.streak_freeze() || !YSDK.is_rewarded_available()) return 0;
+    if (Menu._freeze_declined === DailyChallenge.current_date_key()) return 0;
+    return GameState.freezable_streak('', YSDK.streak_freeze_min());
+  }
+
+  _layout_score() {
+    HudHeader.layout_score_row(this.star, this.star_shadow, this.score_label, this.score_row.size.x,
+      this.score_row.size.y * 0.5, SCORE_SIZE);
+  }
+
+  _blocked() {
+    return this.settings_panel.visible || this.streak_panel.visible || Transition.is_busy();
+  }
+
+  _on_play_pressed() {
+    if (this._blocked()) return;
+    Audio.play(Audio.CLICK);
+    Transition.change_scene(GAME_SCENE);
+  }
+
+  // «ЗАДАЧА ДНЯ»: серию можно спасти — сначала окно «Серия под угрозой», иначе сразу задача.
+  _on_daily_pressed() {
+    if (this._blocked()) return;
+    Audio.play(Audio.CLICK);
+    const frozen = this.freeze_offer();
+    if (frozen > 0) {
+      this.streak_panel.open(frozen);
+      Analytics.streak_freeze('offer', frozen);
+      return;
+    }
+    this.start_daily();
+  }
+
+  start_daily() {
+    GameState.daily_requested = true;
+    Transition.change_scene(GAME_SCENE);
+  }
+
+  // «Спасти серию»: реклама за награду, кнопки окна ждут ответа.
+  _on_streak_save() {
+    if (this.streak_panel.busy || Transition.is_busy()) return;
+    this.streak_panel.set_busy(true);
+    YSDK.show_rewarded((rewarded) => this._on_streak_ad(rewarded));
+  }
+
+  _on_streak_ad(rewarded) {
+    if (this.after_streak_ad(rewarded)) this.start_daily();
+  }
+
+  // Итог рекламы за серию без перехода: досмотрел — серия спасена, окно закрыто, true; иначе окно с пояснением, false.
+  // Полночь UTC прошла, пока шла реклама, и спасать нечего — окно закрыто, false. Окна уже нет — false.
+  after_streak_ad(rewarded) {
+    const sp = this.streak_panel;
+    if (!this.is_inside_tree() || !sp.visible) return false;
+    sp.set_busy(false);
+    const n = sp.streak;
+    if (rewarded) {
+      if (GameState.freeze_streak()) Analytics.streak_freeze('rewarded', n);
+      sp.close();
+      return true;
+    }
+    const closed = YSDK.last_ad_result === 'closed';
+    Analytics.streak_freeze(closed ? 'closed' : 'not_shown', n);
+    if (GameState.freezable_streak() === 0) {
+      sp.close();
+      this._refresh();
+      return false;
+    }
+    sp.set_can_save(YSDK.is_rewarded_available());
+    if (!YSDK.is_rewarded_available()) sp.set_note(StreakPanel.NOTE_NO_AD);
+    else sp.set_note(closed ? StreakPanel.NOTE_CLOSED : HeartsPanel.NOTE_FAILED);
+    return false;
+  }
+
+  // «Начать новую серию»: задача дня без спасения.
+  _on_streak_new() {
+    if (this.decline_streak()) this.start_daily();
+  }
+
+  // Отказ от спасения без перехода: цель declined, сегодня больше не предлагаем, окно закрыто — true.
+  decline_streak() {
+    if (this.streak_panel.busy || Transition.is_busy()) return false;
+    Analytics.streak_freeze('declined', this.streak_panel.streak);
+    Menu._freeze_declined = DailyChallenge.current_date_key();
+    this.streak_panel.close();
+    return true;
+  }
+
+  _on_levels_pressed() {
+    if (this._blocked()) return;
+    Audio.play(Audio.CLICK);
+    Transition.change_scene(MAP_SCENE);
+  }
+
+  _on_leaders_pressed() {
+    if (this._blocked()) return;
+    Audio.play(Audio.CLICK);
+    Transition.change_scene(LEADERS_SCENE);
+  }
+
+  // Таблетка «ЛАБОРАТОРИЯ» под «УРОВНЯМИ» (светлая, мельче; без перевода — экран только для разработки).
+  make_lab_button() {
+    const b = new PillButton();
+    b.name = 'LabButton';
+    b.tone = Tone.LIGHT;
+    b.focus_mode = FOCUS_NONE;
+    b.auto_translate_mode = 2; // AUTO_TRANSLATE_MODE_DISABLED
+    b.text = LabLevels.NAME;
+    b.add_theme_font_size_override('font_size', LAB_FONT);
+    this.content.add_child(b);
+    b.position = LAB_RECT.position.clone();
+    b.size = LAB_RECT.size.clone();
+    b.pivot_offset = LAB_RECT.size.mul(0.5);
+    b.pressed.connect(() => this._on_lab_pressed(), this);
+    return b;
+  }
+
+  _on_lab_pressed() {
+    if (this._blocked()) return;
+    Audio.play(Audio.CLICK);
+    Transition.change_scene(LabLevels.SCENE);
+  }
+
+  _on_settings_pressed() {
+    Audio.play(Audio.CLICK);
+    this.settings_panel.open(SettingsPanel.Mode.SETTINGS);
+  }
+}
+register_script('res://scenes/menu/menu.gd', Menu);

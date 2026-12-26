@@ -30,12 +30,17 @@ if (process.argv.includes('-v')) console.log('up: pressed', pressed, 'mid scale'
 b.disabled = true; for (let i = 0; i < 3; i++) SceneTree.frame(1 / 60);
 ok(b.face.modulate.a === 0.45 && !b.face_shadow.visible, 'disabled look');
 if (process.argv.includes('-v')) console.log('disabled: alpha', b.face.modulate.a, 'shadow visible', b.face_shadow.visible);
+// Шестерёнка (bs[0]) с перенесённым menu.gd открыла настройки — окно ловит весь ввод, как в Godot. Закрываем его.
+ok(m.settings_panel && m.settings_panel.visible, 'gear opens settings');
+m.settings_panel.close(); for (let i = 0; i < 2; i++) SceneTree.frame(1 / 60);
 // PillButton: PlayButton меню (две строки), нажатие 0,95, отпускание, disabled — тень прозрачная.
 const { PillButton } = await import('../src/scripts/pill_button.js');
 const pb = m.find_children('*', 'Button', true, false).find((x) => x instanceof PillButton && x.name === 'PlayButton');
 ok(pb && pb.caption.text === 'ИГРАТЬ' && pb.sub_caption.visible && pb.caption.size.y > 0 && pb.sub_caption.position.y > 0, 'pill captions');
 const pc = pb.global_position.add(pb.size.mul(0.5));
 const mb2 = (p) => { const e = new InputEventMouseButton(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = p; e.position = pc.clone(); e.global_position = pc.clone(); Viewport.push_input(e); };
+// «ИГРАТЬ» в меню уводит шторкой в игру — здесь проверяем только вид кнопки, переход отключаем.
+m._on_play_pressed = () => {};
 let pp = 0; pb.pressed.connect(() => pp++);
 mb2(true); for (let i = 0; i < 10; i++) SceneTree.frame(1 / 60);
 ok(pb.looks_pressed && Math.abs(pb.face.scale.x - 0.95) < 1e-3 && pb.near === 0.5, 'pill pressed');

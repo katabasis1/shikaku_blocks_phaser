@@ -182,3 +182,21 @@
   сброс с подтверждением, Esc, «В меню», «Оценить игру», касания заголовка -> Quality.toggle_meter, версия; статические
   title_size/rate_shown/CARD_W — их берут StreakPanel/HeartsPanel). tests/settings_panel.test.mjs (66/66). Все 14 тестов зелёные.
   Следом: hearts_bar.gd + hearts_panel.gd (StreakPanel берёт HeartsPanel.BADGE_SHAPE/ROUND/NOTE_FAILED), streak_panel.gd, menu.gd.
+- [26.12 сессия 10] (запись добавлена сессией 11 по файлам) ШАГ 24 ГОТОВ: src/scenes/game/hearts_bar.js (HeartsBar; искры — у первого
+  узла группы 'juice'), src/scenes/ui/hearts_panel.js (HeartsPanel: offer_for/after_ad, реклама, «Пропустить уровень», Esc, ru/en/tr),
+  src/scenes/ui/streak_panel.js (StreakPanel), gd/math.js + Vector3. Тесты hearts_bar 37, hearts_panel 55, streak_panel 45;
+  hearts.test.mjs теперь сверяет и строки W/D (1345 ok). Сессия 10 начинала menu.gd, но в Pod не сохранила (потеряно);
+  с её меню ломались 2 проверки candy.test.mjs (pill pressed/released) — причина не найдена.
+- [26.12 сессия 11] Начата. Все 17 тестов зелёные. План: menu.gd -> src/scenes/menu/menu.js + tests/menu.test.mjs
+  (вкл. _test_streak_freeze_menu), следить за candy.test.mjs.
+- [26.12 сессия 11] ШАГ 25 ГОТОВ: src/scenes/menu/menu.js (Menu, регистрация в scripts_index.js). Отличия от GDScript:
+  static var -> Menu._launch_checked / Menu._freeze_declined; _on_resized переименован в _on_menu_resized (имя занято
+  Control._on_resized — перекрытие сломало бы сигнал resized). LabLevels.SCENE исправлен на 'res://scenes/lab/lab.tscn'.
+  ПРИЧИНА 2 ошибок candy.test.mjs: тест жмёт шестерёнку (bs[0] = SettingsButton) — с настоящим menu.gd она открывает
+  SettingsPanel, а окно ловит весь ввод (как в Godot), и «ИГРАТЬ» уже не нажималась; плюс «ИГРАТЬ» звала Transition вне
+  дерева. Исправлен тест: проверка «шестерёнка открыла настройки», close(), переход «ИГРАТЬ» заглушён. candy: OK.
+  tests/menu.test.mjs — 101 ok: _test_menu (кроме подробностей логотипа — они в menu_logo.test), шестерёнка+сброс,
+  _test_streak_freeze_menu целиком (+ путь через сигналы rew_open/rew_reward/rew_close), _test_first_launch (+ облако
+  молчит дольше FIRST_LAUNCH_CLOUD_WAIT_MS -> change_scene_now, первая сцена запуска — один раз за запуск).
+  Тест подменяет Transition.change_scene/_now журналом. Все 18 тестов зелёные, сборка OK: game.js 1143 КБ (gzip 319 КБ).
+  Следующее по плану: juice.gd (искры, группа 'juice'), затем game.gd и остальная сцена игры.
