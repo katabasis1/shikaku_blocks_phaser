@@ -18,6 +18,7 @@ import './scenes/game/hearts_bar.js';
 import './scenes/ui/hearts_panel.js';
 import './scenes/ui/streak_panel.js';
 import './scenes/menu/menu.js';
+import './scenes/game/juice.js';
 
 // theme/juice.tres — общий JuiceConfig (Juice.shared_config()): один объект на всю игру.
 register_res('res://theme/juice.tres', () => JUICE);

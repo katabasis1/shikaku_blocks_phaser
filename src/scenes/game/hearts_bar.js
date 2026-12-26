@@ -5,7 +5,8 @@
 // сигнал puffed, раздувание ×heart_puff_scale и таяние за heart_puff_time, искры через Juice), биение последнего
 // (BEAT_AT/BEAT_POWER, сигнал last_heart), возрождение pop (рост с дожимом), урок сердец greet (подскоки по очереди).
 // «Меньше движения»: трещина сразу, без раздувания/искр/роста/биения/подскоков (звуки те же).
-// Juice ещё не перенесён: искры — через первый узел группы 'juice' с методом burst (как Block._effect_tween).
+// Искры — через первый узел группы 'juice' с методом burst (Juice, scenes/game/juice.js; без импорта — как
+// Block._effect_tween, чтобы полоса не тянула за собой частицы).
 import { Control, MOUSE_FILTER_IGNORE } from '../../gd/control.js';
 import { SceneTree } from '../../gd/node.js';
 import { preload } from '../../gd/resources.js';

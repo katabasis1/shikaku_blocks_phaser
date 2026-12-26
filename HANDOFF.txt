@@ -200,3 +200,14 @@
   молчит дольше FIRST_LAUNCH_CLOUD_WAIT_MS -> change_scene_now, первая сцена запуска — один раз за запуск).
   Тест подменяет Transition.change_scene/_now журналом. Все 18 тестов зелёные, сборка OK: game.js 1143 КБ (gzip 319 КБ).
   Следующее по плану: juice.gd (искры, группа 'juice'), затем game.gd и остальная сцена игры.
+- [26.12 сессия 11] ШАГ 26 ГОТОВ: src/gd/particles.js — CPUParticles2D в рантайме (не было): amount/lifetime/one_shot/
+  explosiveness/speed_scale/emitting/restart, local_coords, direction+spread, скорость/гравитация/затухание/угол/вращение/
+  масштаб, color+color_ramp, texture, формы POINT/SPHERE/SPHERE_SURFACE/RECTANGLE/POINTS/DIRECTED_POINTS, сигнал finished,
+  register_node_type. restart() рождает частицы начала цикла сразу (как set_emitting в Godot 4). Рисование — _draw()
+  с draw_set_transform_matrix (обратная глобальная при local_coords=false). Нет кривых, hue/radial/orbit, fixed_fps.
+  src/scenes/game/juice.js (Juice: тряска, hit-stop по Time.get_ticks_usec, пул частиц, landed/lines/event, «Меньше
+  движения», Quality). tests/juice.test.mjs — 58 ok (подменные часы). Все 19 тестов зелёные, сборка OK (game.js 1156 КБ).
+  ЗАМЕЧЕНИЕ ОРИГИНАЛА: в hit-stop _free_emitter берёт только НОВЫЙ узел; lines()/event('line') ставят hit-stop ДО burst,
+  поэтому при полном пуле (pool_size=12) искры линии пропускаются. Перенесено как есть; тест это фиксирует.
+  stars_amount = 0 (звёзды победы убраны в 14.8e) — event('win') частиц не даёт.
+  Следующее: game.gd и остальная сцена игры (board, tray, hint_spark, line_flash, tutorial_coach, win_backdrop).
