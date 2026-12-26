@@ -1,8 +1,8 @@
 // Экран лидеров (scenes/leaders/leaders.gd + leader_rows.gd) и «Лаборатория» (scenes/lab/lab.gd + lab_row.gd) в
 // настоящих сценах. Ожидания — selftest: _test_leaders (модель LeaderboardData: разрыв, дубликат, имена, старый API,
 // подгонка 14 строк; экран вне Яндекса, гость, игрок на 40-м, вкладки, подписи ru / en / tr, альбом) и
-// _test_lab_screen (карточки, звёзды, фильтр, касания и курсор ряда, уровни вне ряда, правила в две строки на трёх
-// языках, колонна в портрете и альбоме). Сверх selftest: рисование строк (медали, плашка своей строки, «…» у длинного
+// _test_lab_screen (карточки, звёзды, фильтр, касания и курсор ряда, уровни вне ряда, карточки над пояснением на
+// трёх языках — строки правила в карточке нет, сессия 21; колонна в портрете и альбоме). Сверх selftest: рисование строк (медали, плашка своей строки, «…» у длинного
 // имени, сообщение), сигналы YSDK (вход, новый результат), Esc / ←→ / Enter, переходы.
 import '../src/res_index.js';
 import '../src/scripts_index.js';
@@ -204,15 +204,14 @@ await frames(3);
 const order = LabLevels.mechanics();
 check(lab instanceof LabScreen && lab.title_label.text === LabLevels.NAME && lab.cards_box.get_child_count() === order.length
   && lab.rows.size === order.length, `«Лаборатория»: заголовок «${lab.title_label.text}», карточек ${lab.cards_box.get_child_count()}`);
-const rules = [];
+// Строки правила под названием карточки нет (сессия 21, тексты сокращены).
 for (let k = 0; k < Math.min(order.length, lab.cards_box.get_child_count()); k++) {
   const m = order[k];
   const card = lab.cards_box.get_child(k);
   const title = card instanceof CandyCard ? card.get_node_or_null('Box/Title') : null;
   const rule = card instanceof CandyCard ? card.get_node_or_null('Box/Rule') : null;
   const row = lab.row_of(m);
-  if (rule) rules.push(rule);
-  check(title && rule && row && title.text === LabLevels.title(m).toUpperCase() && rule.text === LabLevels.rule(m)
+  check(title && !rule && row && title.text === LabLevels.title(m).toUpperCase() && card.get_node('Box').get_child_count() === 2
     && row.count === LabLevels.count(m) && row.mechanic === m && row.get_parent() === card.get_node('Box'), `«Лаборатория»: карточка ${k + 1} не ${m}`);
 }
 const hr = lab.row_of('holes'), ur = lab.row_of('unknown');
@@ -262,12 +261,10 @@ LabLevels.requested_mechanic = ''; LabLevels.requested_index = 0;
   for (const loc of ['ru', 'en', 'tr']) {
     TranslationServer.set_locale(loc);
     await frames(2);
-    const long = rules.filter((r) => r.get_line_count() > 2 || r.size.y > LabScreen.RULE_H + 0.5).map((r) => `«${r.text}» — ${r.get_line_count()}`);
     const last = lab.cards_box.get_child(lab.cards_box.get_child_count() - 1);
     const cards_end = last.position.y + last.size.y + lab.cards_box.position.y + CandyCard.LIP;
-    check(long.length === 0 && cards_end <= lab.note_label.position.y + 0.5 && lab.note_label.get_line_count() === 2
-      && (loc === 'ru' || rules.some((r) => tr(r.text) !== r.text)),
-      `«Лаборатория» ${loc}: правила ${long}, карточки до ${cards_end}, пояснение с ${lab.note_label.position.y} (${lab.note_label.get_line_count()})`);
+    check(cards_end <= lab.note_label.position.y + 0.5 && lab.note_label.get_line_count() === 2,
+      `«Лаборатория» ${loc}: карточки до ${cards_end}, пояснение с ${lab.note_label.position.y} (${lab.note_label.get_line_count()})`);
   }
   TranslationServer.set_locale(loc0);
 }

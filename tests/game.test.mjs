@@ -3,8 +3,8 @@
 // уровень засчитан, переигровка не накручивает счёт), _test_win_flow (лучи и конфетти, окно победы, переезд поля,
 // смена раскладки посреди победы, «Далее» ждёт рекламу и не даёт «Заново»/«Домой», панели возвращаются),
 // _test_hearts_out (сердца кончились — окно, «Продолжить» бесплатно, звёзд 1, без межстраничной), _test_pause
-// (Esc — пауза, после неё — окно сердец), _test_tutorial на настоящей игре (подпись над полем — поле ниже на
-// COACH_SPACE), _test_chapter_card (карточка главы один раз за сцену, касание её убирает), _test_daily_game,
+// (Esc — пауза, после неё — окно сердец), _test_tutorial на настоящей игре (подписи над полем нет — поле во всё
+// место BoardArea, сессия 21), _test_chapter_card (карточка главы один раз за сцену, касание её убирает), _test_daily_game,
 // _test_lab_game (без сердец, «Далее» — следующий уровень механики), _test_game_layout (места GameLayout).
 import '../src/res_index.js';
 import '../src/scripts_index.js';
@@ -85,15 +85,16 @@ game.apply_layout(root.size); tick();
 check(!game.landscape, 'снова 720×1280 — не портрет');
 layout_matches('снова портрет');
 
-// --- Обучение на настоящей игре: уровень 1 — подпись над полем, поле ниже на COACH_SPACE.
-if (check(game.coach_label.visible && game.coach_label.text !== '', 'L1: нет подписи обучения над полем')) {
-  game.board.fit_in(game.board_area.size);
-  const plain = game.board.position.y;
+// --- Обучение на настоящей игре: уровень 1 — без подписи над полем (сессия 21), поле во всё место BoardArea.
+check(game.get_node_or_null('Content/BoardArea/CoachLabel') === null && !('coach_label' in game), 'L1: подпись обучения над полем');
+{
   game._layout_board();
-  const s = game.board.scale.x;
-  check(game.board.position.y > plain - 0.5 && s <= game.layout.board_scale + 1e-6,
-    `L1: поле не сдвинулось под подпись (y ${game.board.position.y} при ${plain})`);
+  const y = game.board.position.y, s = game.board.scale.x;
+  game.board.fit_in(game.board_area.size);
+  check(Math.abs(game.board.position.y - y) < 0.5 && Math.abs(game.board.scale.x - s) < 1e-6,
+    `L1: поле сдвинуто или уменьшено (y ${y} при ${game.board.position.y})`);
 }
+check(!game.toast.visible, 'L1: на старте обучения сообщение');
 
 // --- Помощники: ход перетаскиванием, тупиковый ход, прохождение подсказками.
 const drop = (slot, r) => {
@@ -135,7 +136,7 @@ function dead_end_run(lvl) {
   const want_left = game.hearts.is_limited() ? Math.max(left0 - 1, 0) : 0;
   check(game.hearts.mistakes === mis0 + 1 && game.hearts.left === want_left,
     `L${lvl}: после ошибки сердец ${game.hearts.left} (ждали ${want_left}), ошибок ${game.hearts.mistakes}`);
-  check(game.toast.visible, `L${lvl}: нет подписи причины тупика`);
+  check(!game.toast.visible, `L${lvl}: после тупика сообщение словами (сессия 21 — без текста)`);
   // Через MISTAKE_WARN — трещина, через MISTAKE_RETURN — блок сам в гнезде.
   run(Game.MISTAKE_WARN + 0.05);
   check(b.cracked() > 0.0, `L${lvl}: неверный блок не треснул через MISTAKE_WARN`);

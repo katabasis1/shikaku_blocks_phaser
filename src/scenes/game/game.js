@@ -47,8 +47,6 @@ const COMBO_WORDS = ['Отлично!', 'Супер!', 'Невероятно!'];
 const COMBO_COLORS = [new Color(0.45, 1.0, 0.7), new Color(1.0, 0.85, 0.3), new Color(1.0, 0.5, 0.9)];
 // Несколько линий за ход: волна по каждой следующей стартует на столько позже, с (14.4).
 const LINE_STAGGER = 0.07;
-// Место над полем под подпись обучения (CoachLabel в BoardArea, уровни со страховкой).
-const COACH_SPACE = 96.0;
 // Победа (13.5b): поле переезжает в layout.win_board, шапка, кнопки, «Осталось блоков» и лоток уезжают за край и
 // гаснут — в портрете шапка вверх, остальное вниз, в альбоме весь столбик вправо. На новом уровне поле сразу на
 // своём месте, а панели возвращаются за WIN_RETURN_TIME.
@@ -67,7 +65,7 @@ const R2 = (r) => (r instanceof Rect2 ? r.clone() : new Rect2(r.x, r.y, r.w, r.h
 export class Game extends Control {
   static _gd_class = 'Control';
   static MENU_SCENE = MENU_SCENE; static LAB_LEVEL = LAB_LEVEL; static COMBO_WORDS = COMBO_WORDS;
-  static COMBO_COLORS = COMBO_COLORS; static LINE_STAGGER = LINE_STAGGER; static COACH_SPACE = COACH_SPACE;
+  static COMBO_COLORS = COMBO_COLORS; static LINE_STAGGER = LINE_STAGGER;
   static WIN_MOVE_TIME = WIN_MOVE_TIME; static WIN_HIDE_TIME = WIN_HIDE_TIME; static WIN_RETURN_TIME = WIN_RETURN_TIME;
   static WIN_SLIDE_TOP = WIN_SLIDE_TOP; static WIN_SLIDE_BOTTOM = WIN_SLIDE_BOTTOM; static WIN_SLIDE_SIDE = WIN_SLIDE_SIDE;
   static WIN_SHOW_AT = WIN_SHOW_AT; static MISTAKE_WARN = MISTAKE_WARN; static MISTAKE_RETURN = MISTAKE_RETURN;
@@ -124,7 +122,6 @@ export class Game extends Control {
     this.level_label = n('%LevelLabel');
     this.score_label = n('%ScoreLabel');
     this.remaining_label = n('%RemainingLabel');
-    this.coach_label = n('%CoachLabel');
     this.hearts_bar = n('%HeartsBar');
     this.hint_button = n('%HintButton');
     this.hint_ad_badge = n('%AdBadge');
@@ -258,9 +255,6 @@ export class Game extends Control {
     this.background.set_chapter_theme(Chapters.theme_of(own_theme ? n : 1), this._started);
     this._started = true;
     this.coach.restart(n);
-    // Правило механики над полем (19.5e, Chapters.rule_of): «Лаборатория» — всегда.
-    const rule = mechanic !== '' ? mechanic : Chapters.rule_of(n, data, is_daily, GameState.level);
-    if (rule) this.coach.set_rule(rule);
     // Начало главы 2 и дальше, ещё не пройденное, — карточка главы над полем (19.5d), один раз за сцену.
     if (ChapterCard.wanted(n, GameState.level, own_theme, this._card_level)) {
       this._card_level = n;
@@ -333,11 +327,9 @@ export class Game extends Control {
     c.size = q.size;
   }
 
-  // На уровнях со страховкой над полем подпись обучения (CoachLabel): поле ниже и меньше.
+  // Поле — во всё место BoardArea (подписи обучения над полем в порте нет, сессия 21).
   _layout_board() {
-    const top = this.coach_label.visible ? COACH_SPACE * (1.0 - this.win_board_t) : 0.0;
-    this.board.fit_in(this.board_area.size.sub(new Vector2(0.0, top)));
-    this.board.position = this.board.position.add(new Vector2(0.0, top));
+    this.board.fit_in(this.board_area.size);
   }
 
   // Счёт в шапке: общий счёт и прирост к рекорду уровня (при переигровке — только он).
@@ -390,7 +382,6 @@ export class Game extends Control {
     // Язык сменился — перерисовать тексты, заданные из кода.
     else if (what === NOTIFICATION_TRANSLATION_CHANGED && this.is_node_ready() && this.level_data && this.level_data.pieces) {
       this.update_hud();
-      this.coach.show_caption();
     }
   }
 
@@ -523,7 +514,6 @@ export class Game extends Control {
     if (s.status === ShikakuSolver.UNKNOWN && this.tray.is_stuck(this.board)) {
       this.undo_last();
       Audio.play(Audio.MISS);
-      this.toast.show_text(tr('Так остальные блоки не поместятся'), 2.5);
       this.update_hud();
     }
   }
@@ -537,8 +527,8 @@ export class Game extends Control {
   has_mistake() { return this._mistake != null; }
 
   // Ошибка (20.1a): блок b из гнезда i лёг на место r, после которого поле не заполнить. Сердце сгорает сразу; ход не
-  // засчитан. Через MISTAKE_WARN — трещина (_play_dead_end), через MISTAKE_RETURN — обратно в гнездо. Подпись —
-  // причина (20.2, mistake_text): dead — числа, которым больше негде встать.
+  // засчитан. Через MISTAKE_WARN — трещина (_play_dead_end), через MISTAKE_RETURN — обратно в гнездо. dead — числа,
+  // которым больше негде встать: их подсвечивает поле (без сообщения словами, сессия 21).
   _on_mistake(b, i, r, dead = []) {
     this.coach.on_mistake(); // и урок сердец пройден (20.1d)
     this.flush_mistake();
@@ -564,15 +554,7 @@ export class Game extends Control {
     t.tween_callback(() => this._play_dead_end(b, s));
     t.tween_interval(Math.max(MISTAKE_RETURN - MISTAKE_WARN, 0.0));
     t.tween_callback(() => this._return_mistake(b, s));
-    this.toast.show_text(this.mistake_text(dead.length), 2.5);
     this.update_hud();
-  }
-
-  // Подпись ошибки (20.2): одно число без места, несколько или ни одного (тупик глубже) — общая.
-  mistake_text(dead_count) {
-    if (dead_count === 1) return tr('Этому числу больше негде встать');
-    if (dead_count > 1) return tr('Этим числам больше негде встать');
-    return tr('Так остальные блоки не поместятся');
   }
 
   // Тупик (14.6g), в миг предупреждения неверного блока: звук ошибки, поле темнеет, блок трескается, числа без места
@@ -837,7 +819,6 @@ export class Game extends Control {
       c.position = R2(r).position.add(shift.mul(pt));
       c.modulate.a = 1.0 - pt;
     }
-    this.coach_label.modulate.a = 1.0 - pt;
     this._layout_board();
     if (this.win_backdrop.visible) {
       const fr = this._board_frame();

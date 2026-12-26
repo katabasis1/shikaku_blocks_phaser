@@ -1,5 +1,7 @@
 // Порт scenes/game/tutorial_coach.gd (class_name TutorialCoach extends Node): обучение по навыкам (данные —
-// scripts/tutorial.gd): рука, подпись над полем и подсказки в тот момент, когда навык впервые нужен.
+// scripts/tutorial.gd): рука и подсказки в тот момент, когда навык впервые нужен. Обучение без текста (сессия 21,
+// решение пользователя: игра понятна без знания языка): подписи над полем (CoachLabel), причин, почему блок не
+// встаёт, сообщения урока сердец и правил механик в порте нет.
 //   Уровень 1 (DRAG): рука показывает ход почти сразу; после Tutorial.DRAG_OWN_MOVES своих ходов больше не
 //     появляется. Кто ходит сам, руку не видит.
 //   Уровень 2 (ROTATE): рука с «нажатием» показывает поворот так же сразу (блок, который надо повернуть, — первый
@@ -7,11 +9,9 @@
 //     поставил блок.
 //   Уровень 3 (ONE_NUMBER): рука так же сразу показывает урок — блок на одно из двух одинаковых соседних чисел.
 //     Когда игрок сам поставил такой блок, урок понят: дальше рука — только после долгого простоя.
-//   Уровни 1..Tutorial.GUARD_LEVELS: подпись над полем (CoachLabel) — навык уровня или правило, а пока блок над
-//     красным местом — причина одной строкой.
-//   Первая попытка с сердцами (HEARTS, 20.1d): через HEARTS_DELAY сообщение «У тебя 3 сердца: ошибка сжигает
-//     одно» на HEARTS_HOLD, сердца по очереди подпрыгивают (HeartsBar.greet). Навык пройден — первое сгоревшее
-//     сердце (on_mistake) или победа на уровне с сердцами.
+//   Первая попытка с сердцами (HEARTS, 20.1d): через HEARTS_DELAY сердца по очереди подпрыгивают
+//     (HeartsBar.greet), без сообщения. Навык пройден — первое сгоревшее сердце (on_mistake) или победа на уровне
+//     с сердцами.
 //   Долгий простой на уровнях Tutorial.HINT_FROM..HINT_TO (HINT): пульс кнопки подсказки, пока игрок ни разу ей
 //     не воспользовался.
 // Любое нажатие прячет руку и начинает отсчёт простоя заново. Ввод и кадры приходят из Game (on_input, tick),
@@ -20,12 +20,9 @@
 import { Node } from '../../gd/node.js';
 import { register_script } from '../../gd/scene.js';
 import { InputEventMouseButton, InputEventScreenTouch, InputEventKey } from '../../gd/input.js';
-import { Color } from '../../core/color.js';
-import { tr, fmt } from '../../core/i18n.js';
 import { GameState } from '../../autoload/game_state.js';
 import { Transition } from '../../autoload/transition.js';
 import { Tutorial } from '../../scripts/tutorial.js';
-import { LabLevels } from '../../scripts/lab_levels.js';
 import { ShikakuSolver } from '../../scripts/shikaku_solver.js';
 import { Fx } from '../../scripts/fx.js';
 
@@ -33,12 +30,8 @@ const FIRST_DELAY = 1.2;   // уровни 1–3: через сколько се
 const IDLE_DELAY = 3.5;    // уровни 1–3: через сколько секунд простоя рука показывает ход снова
 const LONG_IDLE = 7.0;     // уровень 3 после урока (и всё, где рука не учит): рука только после долгого простоя
 const TURN_DELAY = 0.35;   // уровень 2: пауза перед рукой после неудачной попытки с блоком, который надо повернуть
-const REASON_HOLD = 2.5;   // сколько секунд причина держится в подписи после неудачного броска
 const RELAYOUT_DELAY = 0.3; // раскладка поменялась посреди жеста: через сколько секунд показать его заново
-const HEARTS_DELAY = 0.6;  // урок сердец: через сколько секунд после старта попытки сообщение
-const HEARTS_HOLD = 4.0;   // и сколько оно держится
-const CAPTION_COLOR = new Color(1, 1, 1, 0.95);
-const REASON_COLOR = new Color(1.0, 0.64, 0.64);
+const HEARTS_DELAY = 0.6;  // урок сердец: через сколько секунд после старта попытки сердца подпрыгивают
 
 const EMPTY_RECT = () => ({ x: 0, y: 0, w: 0, h: 0 });
 const is_empty = (d) => d == null || Object.keys(d).length === 0;
@@ -47,9 +40,8 @@ const same_size = (r, v) => r.w === v.x && r.h === v.y;
 export class TutorialCoach extends Node {
   static _gd_class = 'Node';
   static FIRST_DELAY = FIRST_DELAY; static IDLE_DELAY = IDLE_DELAY; static LONG_IDLE = LONG_IDLE;
-  static TURN_DELAY = TURN_DELAY; static REASON_HOLD = REASON_HOLD; static RELAYOUT_DELAY = RELAYOUT_DELAY;
-  static HEARTS_DELAY = HEARTS_DELAY; static HEARTS_HOLD = HEARTS_HOLD;
-  static CAPTION_COLOR = CAPTION_COLOR; static REASON_COLOR = REASON_COLOR;
+  static TURN_DELAY = TURN_DELAY; static RELAYOUT_DELAY = RELAYOUT_DELAY;
+  static HEARTS_DELAY = HEARTS_DELAY;
 
   constructor() {
     super();
@@ -62,36 +54,28 @@ export class TutorialCoach extends Node {
     this.hint_offered = false; // кнопку подсказки на этом уровне уже предлагали
     this.hearts_lesson = -1.0; // урок сердец ждёт показа: секунд до него (< 0 — не ждёт)
     this.hearts_shown = false; // урок сердец на этой попытке уже показан
-    this._caption_skill = 0;   // навык уровня на момент старта — по нему выбирается подпись
-    this._rule = '';           // механика уровня «Лаборатории» (set_rule): её правило — подпись над полем
     this._rotated = false;
     this._pair_done = false;   // уровень 3: игрок сам поставил блок на одно из двух одинаковых соседних чисел
     this._focus_slot = -1;     // слот, чей ход рука покажет первым
-    this._reason_left = 0.0;
     this._game = null;
     this._hand = null;
-    this._label = null;
   }
 
   setup(game) {
     this._game = game;
     this._hand = game.tutorial_hand;
-    this._label = game.coach_label;
     this._hand.arrived.connect(() => this._on_hand_arrived(), this);
     this._hand.finished.connect(() => this._on_hand_finished(), this);
     game.drag.pressed.connect(() => this.postpone(), this);
     game.drag.returned.connect((slot, issue, value) => this._on_returned(slot, issue, value), this);
-    game.drag.hover_changed.connect((issue, value) => this._on_hover_changed(issue, value), this);
     game.drag.rotated.connect(() => this._on_rotated(), this);
     GameState.hint_used.connect((level) => this._on_hint_used(level), this);
   }
 
-  // Новый уровень: навык уровня, подпись над полем. После обучения подписи нет; первая попытка с сердцами — урок
-  // сердец (20.1d; Game уже сбросил сердца попытки).
+  // Новый уровень: навык уровня; первая попытка с сердцами — урок сердец (20.1d; Game уже сбросил сердца попытки).
   restart(level) {
     this.stop();
     this.skill = Tutorial.skill_for_level(level, GameState.tutorial);
-    this._caption_skill = this.skill;
     this.countdown = this._quick_hand() ? FIRST_DELAY : LONG_IDLE;
     this.idle = 0.0;
     this.own_moves = 0;
@@ -99,11 +83,8 @@ export class TutorialCoach extends Node {
     this._rotated = false;
     this._pair_done = false;
     this._focus_slot = -1;
-    this._rule = '';
     this.hearts_shown = false;
     this.hearts_lesson = this._wants_hearts_lesson() ? HEARTS_DELAY : -1.0;
-    this._label.visible = level <= Tutorial.GUARD_LEVELS;
-    this.show_caption();
   }
 
   // Игрок что-то делает — спрятать руку и ждать простоя заново.
@@ -130,10 +111,6 @@ export class TutorialCoach extends Node {
     if (g.finished || g.paused || g.hints.ad_pending || Transition.is_busy()
         || GameState.is_audio_suspended()) { // реклама, скрытая вкладка, пауза платформы
       return;
-    }
-    if (this._reason_left > 0.0) {
-      this._reason_left -= delta;
-      if (this._reason_left <= 0.0) this.show_caption();
     }
     if (this.hearts_lesson >= 0.0) {
       this.hearts_lesson -= delta;
@@ -180,13 +157,12 @@ export class TutorialCoach extends Node {
     return this._game.hearts.is_limited() && !GameState.has_skill(Tutorial.HEARTS);
   }
 
-  // Урок сердец: сообщение и сердца по очереди подпрыгивают. Уже не нужен (сердце сгорело раньше) — ничего.
+  // Урок сердец: сердца по очереди подпрыгивают (без сообщения). Уже не нужен (сердце сгорело раньше) — ничего.
   _show_hearts_lesson() {
     this.hearts_lesson = -1.0;
     const g = this._game;
     if (!this._wants_hearts_lesson() || g.has_mistake() || g.hearts.is_out()) return;
     this.hearts_shown = true;
-    g.toast.show_text(this.hearts_text(g.hearts.max_hearts), HEARTS_HOLD);
     g.hearts_bar.greet();
   }
 
@@ -198,13 +174,6 @@ export class TutorialCoach extends Node {
     }
   }
 
-  // Текст урока сердец: n — сердец на попытку (флаг hearts, 1–5).
-  hearts_text(n) {
-    if (n === 1) return tr('У тебя одно сердце: ошибка сожжёт его');
-    if (n >= 5) return fmt(tr('У тебя %d сердец: ошибка сжигает одно'), n);
-    return fmt(tr('У тебя %d сердца: ошибка сжигает одно'), n);
-  }
-
   // Верный ход для руки: {slot, rect} или {}. Сначала ход без поворота, а на уроке поворота (ROTATE) — блок,
   // который встанет только повёрнутым. Пока ошибочный блок на поле (20.1a) — хода нет.
   next_move() {
@@ -214,8 +183,7 @@ export class TutorialCoach extends Node {
     if (s.status === ShikakuSolver.UNSOLVABLE) return {};
     let rects = s.solution;
     if (s.status !== ShikakuSolver.SOLVED) rects = g.level_data.solution; // решатель не уложился — эталон
-    // Урок поворота: рука показывает блок, который встанет только повёрнутым, — иначе подпись «Нажми на блок,
-    // чтобы повернуть его» и рука говорят о разном.
+    // Урок поворота: рука показывает блок, который встанет только повёрнутым (с «нажатием» — поворотом).
     if (this.skill === Tutorial.ROTATE) {
       const m = this._turn_move(rects);
       if (!is_empty(m)) return m;
@@ -234,53 +202,6 @@ export class TutorialCoach extends Node {
       if (!same_size(m.rect, b.cells)) return m;
     }
     return {};
-  }
-
-  // Правило механики mechanic (LabLevels: unknown, holes, tints, pinned) над полем — уровень «Лаборатории» (19.3),
-  // вместо подписи навыка. Сбрасывает restart; задаёт Game.start_lab после restart.
-  set_rule(mechanic) {
-    this._rule = mechanic;
-    this._label.visible = true;
-    this.show_caption();
-  }
-
-  // Подпись правила механики — перевод LabLevels.rule ("" — не механика).
-  rule_text(mechanic) {
-    const id = LabLevels.rule(mechanic);
-    return id ? tr(id) : '';
-  }
-
-  // Подпись над полем: правило механики, навык уровня (или правило шикаку, если навык уже пройден).
-  caption() {
-    if (this._rule !== '') return this.rule_text(this._rule);
-    if (this._caption_skill === Tutorial.DRAG) return tr('Число — это размер блока. Перетащи блок на его число');
-    if (this._caption_skill === Tutorial.ROTATE) return tr('Нажми на блок, чтобы повернуть его');
-    if (this._caption_skill === Tutorial.ONE_NUMBER) return tr('В каждом блоке — ровно одно число');
-    return tr('Блок накрывает одно число, и его размер равен этому числу');
-  }
-
-  // Почему блок не встаёт — одной строкой ("" — объяснять нечего: не над полем или встанет).
-  reason_text(issue, value) {
-    const I = Tutorial.Issue;
-    if (issue === I.OCCUPIED) return tr('Блоки не должны накладываться');
-    if (issue === I.NO_NUMBER || issue === I.MANY_NUMBERS) return tr('В блоке должно быть ровно одно число');
-    if (issue === I.WRONG_SIZE) return fmt(tr('Здесь нужен блок из %d клеток'), value);
-    if (issue === I.DEAD_END) return tr('Так остальные блоки не поместятся');
-    if (issue === I.BLOCKED) return tr('Эта клетка занята с самого начала');
-    if (issue === I.WRONG_COLOR) return tr('Цветную клетку накрывает только блок того же цвета');
-    return '';
-  }
-
-  // Вернуть подпись навыка (после причины, при смене языка).
-  show_caption() {
-    this._reason_left = 0.0;
-    this._label.text = this.caption();
-    this._label.add_theme_color_override('font_color', CAPTION_COLOR);
-  }
-
-  _show_reason(text) {
-    this._label.text = text;
-    this._label.add_theme_color_override('font_color', REASON_COLOR);
   }
 
   _repeat_delay() { return this._quick_hand() ? IDLE_DELAY : LONG_IDLE; }
@@ -355,32 +276,12 @@ export class TutorialCoach extends Node {
     return !same_size(m.rect, this._game.tray.blocks[i].cells);
   }
 
-  _on_returned(slot, issue, value) {
-    const text = this.reason_text(issue, value);
-    if (this._label.visible) {
-      if (text === '') {
-        this.show_caption();
-      } else {
-        this._show_reason(text);
-        this._reason_left = REASON_HOLD;
-      }
-    } else if (issue === Tutorial.Issue.DEAD_END) {
-      this._game.toast.show_text(text, REASON_HOLD); // страховка без подписи над полем
-    }
+  // Блок вернулся в лоток (бросок мимо): на уроке поворота, если блок встанет только повёрнутым, — рука сразу
+  // показывает поворот. Причину словами не объясняем.
+  _on_returned(slot, _issue, _value) {
     if (this.skill === Tutorial.ROTATE && this._needs_turn(slot)) {
       this._focus_slot = slot;
       this.countdown = TURN_DELAY;
-    }
-  }
-
-  _on_hover_changed(issue, value) {
-    if (!this._label.visible) return;
-    const text = this.reason_text(issue, value);
-    if (text === '') {
-      this.show_caption();
-    } else {
-      this._reason_left = 0.0; // держится, пока блок над этим местом
-      this._show_reason(text);
     }
   }
 

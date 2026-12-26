@@ -29,15 +29,6 @@ export const LabLevels = {
     const head = LabLevels.HEADS[mechanic] ?? LabLevels.title(mechanic).toUpperCase();
     return `${head} · ${index}/${LabLevels.count(mechanic)}`;
   },
-  rule(mechanic) {
-    switch (mechanic) {
-      case 'holes': return 'Белые плитки — препятствия: на них блок не встанет';
-      case 'pinned': return 'Серый блок закреплён: строй вокруг него';
-      case 'unknown': return '«?» — размер неизвестен: подойдёт любой блок, но решение одно';
-      case 'tints': return 'Цветную клетку накрывает только блок того же цвета';
-    }
-    return '';
-  },
   next_after(mechanic, index) {
     if (index < LabLevels.count(mechanic)) return { mechanic, index: index + 1 };
     const order = LabLevels.mechanics();

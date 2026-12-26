@@ -1,15 +1,15 @@
 // Порт scenes/lab/lab.gd (class_name LabScreen extends Control): экран «Лаборатории» (этап 19.3b, docs/STYLE.md,
 // раздел 11.5; только отладочная сборка). Колонна Content 720×1280 по центру, как в меню: заголовок «ЛАБОРАТОРИЯ»,
-// по карточке CandyCard на механику (шапка — название, под ней правило и ряд LabRow с уровнями 1…count), внизу —
-// пояснение. «Домой» — в левом верхнем углу. Касание уровня — игра с ним (LabLevels.requested_*), Enter — первый
-// непройденный, Esc — меню. Тексты лаборатории не переводятся (отладка), кроме правил (msgid).
+// по карточке CandyCard на механику (шапка — название, под ней ряд LabRow с уровнями 1…count; строки правила под
+// названием в порте нет — сессия 21, тексты сокращены), внизу — пояснение. «Домой» — в левом верхнем углу. Касание
+// уровня — игра с ним (LabLevels.requested_*), Enter — первый непройденный, Esc — меню. Тексты лаборатории не
+// переводятся (отладка).
 // Отличия от GDScript: rows — Map; LabLevels.first_open() без открытых — null (а не пустой словарь).
 import { Control, VBoxContainer, Label, MOUSE_FILTER_IGNORE, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_CENTER } from '../../gd/control.js';
 import { StyleBoxEmpty } from '../../gd/resources.js';
 import { register_script } from '../../gd/scene.js';
 import { Vector2 } from '../../gd/math.js';
 import { KEY_ENTER, KEY_KP_ENTER } from '../../gd/input.js';
-import { AUTOWRAP_WORD_SMART } from '../../gd/text.js';
 import { Audio } from '../../autoload/audio.js';
 import { Transition } from '../../autoload/transition.js';
 import { Desktop } from '../../scripts/desktop.js';
@@ -26,15 +26,13 @@ const TITLE_SIZE = 34;
 const PAD_X = 24.0;
 const PAD_BOTTOM = 14.0;
 // Правило механики: размер текста, высота строки (две строки).
-const RULE_SIZE = 22;
-const RULE_H = 66.0;
 const NOTE = 'Отладочная сборка: отметки до перезапуска\n«Далее» в игре — следующий уровень подряд';
 const AUTO_TRANSLATE_MODE_DISABLED = 2;
 
 export class LabScreen extends Control {
   static _gd_class = 'Control';
   static MENU_SCENE = MENU_SCENE; static GAME_SCENE = GAME_SCENE; static HEAD_H = HEAD_H; static TITLE_SIZE = TITLE_SIZE;
-  static PAD_X = PAD_X; static PAD_BOTTOM = PAD_BOTTOM; static RULE_SIZE = RULE_SIZE; static RULE_H = RULE_H; static NOTE = NOTE;
+  static PAD_X = PAD_X; static PAD_BOTTOM = PAD_BOTTOM; static NOTE = NOTE;
 
   constructor() {
     super();
@@ -84,16 +82,6 @@ export class LabScreen extends Control {
     title.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED;
     title.text = LabLevels.title(m).toUpperCase();
     box.add_child(title);
-    const rule = new Label();
-    rule.name = 'Rule';
-    rule.theme_type_variation = 'CardText';
-    rule.custom_minimum_size = new Vector2(0.0, RULE_H);
-    rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER;
-    rule.vertical_alignment = VERTICAL_ALIGNMENT_CENTER;
-    rule.autowrap_mode = AUTOWRAP_WORD_SMART;
-    rule.add_theme_font_size_override('font_size', RULE_SIZE);
-    rule.text = LabLevels.rule(m); // msgid: Label переводит сам
-    box.add_child(rule);
     const row = new LabRow();
     row.name = 'Row';
     row.setup(m);

@@ -5,7 +5,7 @@
 // «Меньше движения»), _hint_sliding_run, _hint_undo_run, след искры по качеству (_test_quality), _test_stale_ads,
 // цели hint free/ad (_test_analytics), подсказка в паузе (_test_tutorial_pause), штамп текста комбо и его остановка
 // hit-stop-ом (_test_juice_lines). Сверх selftest — счётчик/реклама (free_left, needs_ad, can_request, request),
-// отказ от рекламы (тост), «ставить нечего» (MISS + подскок кнопки), Fx.pulse / hop, Fx.float_text.
+// отказ от рекламы (подскок кнопки, без сообщения — сессия 21), «ставить нечего» (MISS + подскок кнопки), Fx.pulse / hop, Fx.float_text.
 import '../src/res_index.js';
 import '../src/scripts_index.js';
 import { load } from '../src/gd/resources.js';
@@ -390,11 +390,15 @@ hint_sliding_run(true);
   check(ads === 1 && hints.ad_pending && G.moves.length === 2 && !hints.can_request(), 'request: реклама не показана или ход сделан без неё');
   hints.request();
   check(ads === 1, 'пока реклама идёт, вторая не запускается');
-  // Отказ — тост, хода нет.
+  // Отказ — кнопка подсказки подпрыгивает, сообщения нет, хода нет.
   toasts.length = 0;
+  const hop0 = Fx.hop;
+  const hopped = [];
+  Fx.hop = (c) => hopped.push(c);
   ad_cb(false);
-  check(!hints.ad_pending && G.moves.length === 2 && toasts.length === 1 && toasts[0][0] === tr('Подсказка откроется после просмотра рекламы') && toasts[0][1] === 2.0,
-    `отказ от рекламы: ${JSON.stringify(toasts)}, ходов ${G.moves.length}`);
+  Fx.hop = hop0;
+  check(!hints.ad_pending && G.moves.length === 2 && toasts.length === 0 && hopped.length === 1 && hopped[0] === hint_button,
+    `отказ от рекламы: сообщения ${JSON.stringify(toasts)}, подскоков ${hopped.length}, ходов ${G.moves.length}`);
   // Досмотрел — ход, цель hint «ad».
   hints.request();
   ad_cb(true);

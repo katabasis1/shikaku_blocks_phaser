@@ -10,8 +10,6 @@ export const Chapters = {
   NAMES: ['СУМЕРКИ', 'ЗВЁЗДЫ', 'ПОЛНОЧЬ', 'ЛУНА', 'КОМЕТА', 'СИЯНИЕ', 'ТУМАННОСТЬ', 'ГАЛАКТИКА', 'КОСМОС', 'РАССВЕТ'], // msgid
   IDEAS: ['', 'Новое: длинные блоки 5 и 10', 'Новое: большой блок 12', 'Новое: препятствия', 'Новое: закреплённый блок',
     'Новое: цветные клетки', 'Новое: число «?»', 'Все новинки вперемешку', '', ''], // msgid
-  MECHANICS: ['', '', '', 'holes', 'pinned', 'tints', 'unknown', '', '', ''],
-  RULE_LEVELS: 5,
   HEAD: 'ГЛАВА %d · %s', // msgid
   THEMES: [
     { top: C('#4A36E0'), mid: C('#6A42E4'), bottom: C('#9A4CDB'), vignette: C('#140646'), deep: C('#34168F'), cool: C('#808CFF'), warm: C('#DA5CF0') },
@@ -54,17 +52,6 @@ export const Chapters = {
   },
   name_of(level) { return Chapters.NAMES[Chapters.index_of(level)]; },
   idea_of(level) { return level > LevelPack.count() ? '' : Chapters.IDEAS[Chapters.index_of(level)]; },
-  rule_of(level, data, daily, reached) {
-    const mech = LevelPack.mechanic_of(data);
-    if (!mech) return '';
-    if (daily) return reached < Chapters.intro_first(mech) + Chapters.RULE_LEVELS ? mech : '';
-    if (level > LevelPack.count() || Chapters.MECHANICS[Chapters.index_of(level)] !== mech) return '';
-    return level - Chapters.first_level(level) < Chapters.RULE_LEVELS ? mech : '';
-  },
-  intro_first(mech) {
-    const i = Chapters.MECHANICS.indexOf(mech);
-    return i >= 0 && mech ? Chapters.FIRST[i] : 0;
-  },
   theme_of(level) {
     const t = { ...Chapters.THEMES[Chapters.index_of(level)] };
     t.vignette = t.vignette.withAlpha(Chapters.VIGNETTE_ALPHA);

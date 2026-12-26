@@ -54,9 +54,16 @@ const font = label.get_theme_font('font');
 const fs = label.get_theme_font_size('font_size');
 check(label.theme_type_variation === 'ToastText' && label.autowrap_mode === AUTOWRAP_OFF && font != null && fs === 30
   && label.get_theme_color('font_color').is_equal_approx(Color.WHITE), 'текст сообщения не ToastText (30, белый, AUTOWRAP_OFF)');
-const msgs = ['Подсказка откроется после просмотра рекламы', 'Так остальные блоки не поместятся',
-  'Этому числу больше негде встать', 'Этим числам больше негде встать',
-  'У тебя одно сердце: ошибка сожжёт его', 'У тебя %d сердца: ошибка сжигает одно', 'У тебя %d сердец: ошибка сжигает одно'];
+// Тексты-образцы для проверки капсулы (сессия 21: сообщений игры словами больше нет — ошибки, урок сердец и
+// отказ от рекламы показываются без текста; сам Toast остался). Длины — как у бывших сообщений на трёх языках.
+const SAMPLES = {
+  ru: ['Сообщение средней длины для проверки', 'Длинное сообщение: делится на две строки',
+    'Число %d: короткий текст', 'Ещё одно сообщение — с тире посередине строки'],
+  en: ['A medium-length message for testing', 'A long message: it splits into two lines',
+    'Number %d: short text', 'One more message — with a dash in the middle'],
+  tr: ['Test için orta uzunlukta bir mesaj', 'Uzun bir mesaj: iki satıra bölünür',
+    'Sayı %d: kısa metin', 'Bir mesaj daha — satırın ortasında tire ile'],
+};
 const line_h = font.get_height(fs);
 const pad = sb.get_minimum_size();
 const ls = label.get_theme_constant('line_spacing');
@@ -70,8 +77,8 @@ for (const screen of [new Vector2(720, 1280), new Vector2(2276, 1280)]) {
   let widest = 0;
   for (const lang of ['ru', 'en', 'tr']) {
     TranslationServer.set_locale(lang);
-    for (const msg of msgs) {
-      let text = tr(msg);
+    for (const msg of SAMPLES[lang]) {
+      let text = msg;
       if (text.includes('%d')) text = text.replace('%d', '12');
       t.show_text(text);
       const lines = t.shown_text().split('\n');
@@ -99,7 +106,8 @@ const dash = Toast.balance_lines('Всё ещё тупик — отмени ещ
 check(dash.split('\n').length === 2 && !dash.includes('\n—'), `строка начинается с тире: ${dash.replace('\n', ' / ')}`);
 // Смена места при показе: капсула переразбита и на новом месте.
 t.place(GameLayout.compute(new Vector2(720, 1280), false).toast);
-t.show_text(tr('Подсказка откроется после просмотра рекламы'));
+t.show_text(SAMPLES.ru[1]);
+check(t.shown_text().split('\n').length === 2, `образец длинного сообщения не в две строки: ${t.shown_text()}`);
 const a2o = GameLayout.compute(new Vector2(2276, 1280), true).toast, a2 = new Rect2(a2o.x, a2o.y, a2o.w, a2o.h);
 t.place(a2);
 const r2 = new Rect2(t.position, t.size);

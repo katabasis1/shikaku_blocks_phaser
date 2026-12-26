@@ -1,8 +1,8 @@
-// TutorialCoach (scenes/game/tutorial_coach.gd) с TutorialHand, подписью CoachLabel, Toast, полем и лотком из
-// настоящей сцены игры (game.tscn; игра здесь заглушка с полями и методами Game, которые
-// зовёт тренер; DragController — заглушка с его сигналами). Ожидания — selftest._test_tutorial (навык, отсчёты,
-// урок уровня 3 — пара чисел, подпись до GUARD_LEVELS), _test_hearts_lesson (текст, задержка, greet), причины
-// rect_issue, уровень 2 (рука с «нажатием» — блок, который встанет только повёрнутым), on_layout_changed, HINT.
+// TutorialCoach (scenes/game/tutorial_coach.gd) с TutorialHand, Toast, полем и лотком из настоящей сцены игры
+// (game.tscn; игра здесь заглушка с полями и методами Game, которые зовёт тренер; DragController — заглушка с его
+// сигналами). Ожидания — selftest._test_tutorial (навык, отсчёты, урок уровня 3 — пара чисел),
+// _test_hearts_lesson (задержка, greet), уровень 2 (рука с «нажатием» — блок, который встанет только повёрнутым),
+// on_layout_changed, HINT. Обучение без текста (сессия 21): подписи CoachLabel нет, сообщений тренер не показывает.
 import '../src/res_index.js';
 import '../src/scripts_index.js';
 import { load } from '../src/gd/resources.js';
@@ -12,13 +12,11 @@ import { ThemeDB, Control, PRESET_TOP_LEFT } from '../src/gd/control.js';
 import { InputEventMouseButton, InputEventMouseMotion, InputEventKey } from '../src/gd/input.js';
 import { Vector2 } from '../src/gd/math.js';
 import { Signal } from '../src/core/signal.js';
-import { tr, fmt, TranslationServer } from '../src/core/i18n.js';
 import { GameState } from '../src/autoload/game_state.js';
 import { GameLayout } from '../src/scripts/game_layout.js';
 import { LevelPack } from '../src/scripts/level_pack.js';
 import { ShikakuSolver } from '../src/scripts/shikaku_solver.js';
 import { Tutorial } from '../src/scripts/tutorial.js';
-import { LabLevels } from '../src/scripts/lab_levels.js';
 import { Fx } from '../src/scripts/fx.js';
 import { TutorialCoach } from '../src/scenes/game/tutorial_coach.js';
 import { TutorialHand } from '../src/scenes/ui/tutorial_hand.js';
@@ -43,9 +41,15 @@ root.add_child(scene);
 tick();
 const $ = (p) => scene.get_node(p);
 const board_area = $('Content/BoardArea'), board = $('Content/BoardArea/Board'), tray = $('Content/Tray');
-const coach = $('TutorialCoach'), hand = scene.get_node('%TutorialHand'), label = scene.get_node('%CoachLabel');
+const coach = $('TutorialCoach'), hand = scene.get_node('%TutorialHand');
 const toast = scene.get_node('%Toast'), hint_button = $('Content/ActionsBar/HintButton');
 check(coach instanceof TutorialCoach && hand instanceof TutorialHand, 'скрипты тренера и руки подключены');
+check(scene.get_node_or_null('Content/BoardArea/CoachLabel') === null, 'подписи обучения CoachLabel в сцене нет');
+check(['caption', 'show_caption', 'reason_text', 'hearts_text', 'set_rule', 'rule_text'].every((f) => !(f in coach)),
+  'у тренера нет текстовых подписей');
+// Тренер не показывает сообщений: любой вызов Toast.show_text — ошибка теста.
+let toasts = 0;
+toast.show_text = () => { toasts += 1; };
 const L = GameLayout.compute(root.size, false);
 const place = (c, r) => { c.set_anchors_preset(PRESET_TOP_LEFT); c.position = new Vector2(r.x, r.y); c.size = new Vector2(r.w, r.h); };
 place(board_area, L.board);
@@ -66,7 +70,7 @@ const drag = { pressed: new Signal(), returned: new Signal(), hover_changed: new
 let greets = 0;
 const G = {
   level: 1, level_data: null, finished: false, paused: false, mistake: false, moves: [],
-  tutorial_hand: hand, coach_label: label, toast, board, tray, drag, hint_button,
+  tutorial_hand: hand, toast, board, tray, drag, hint_button,
   hints: { ad_pending: false },
   hearts: { limited: false, max_hearts: 3, out: false, is_limited: () => G.hearts.limited, is_out: () => G.hearts.out },
   hearts_bar: { greet: () => { greets += 1; } },
@@ -90,11 +94,10 @@ const run = (sec) => { const n = Math.ceil(sec / DT); for (let i = 0; i < n; i++
 let arrived = 0;
 hand.arrived.connect(() => arrived++);
 
-// --- Старт уровней: навык, отсчёт до руки, подпись над полем.
+// --- Старт уровней: навык, отсчёт до руки.
 GameState.reset_progress();
 G.start_level(1);
 check(coach.skill === Tutorial.DRAG && !hand.visible && near(coach.countdown, TutorialCoach.FIRST_DELAY), `L1: навык ${coach.skill}, отсчёт ${coach.countdown}`);
-check(label.visible && label.text === coach.caption() && label.text === tr('Число — это размер блока. Перетащи блок на его число'), 'L1: подпись над полем');
 settle();
 run(TutorialCoach.FIRST_DELAY + DT);
 check(hand.visible && hand.is_playing(), 'L1: рука появилась через FIRST_DELAY');
@@ -135,11 +138,8 @@ check(b2 && !(m2.rect.w === b2.cells.x && m2.rect.h === b2.cells.y), `L2: рук
 // Неудачная попытка с этим блоком — рука через TURN_DELAY.
 drag.returned.emit(m2.slot, Tutorial.Issue.WRONG_SIZE, 4);
 check(near(coach.countdown, TutorialCoach.TURN_DELAY) && coach._focus_slot === m2.slot, 'L2: после неудачи рука через TURN_DELAY');
-check(label.text === fmt(tr('Здесь нужен блок из %d клеток'), 4) && label.get_theme_color('font_color').is_equal_approx(TutorialCoach.REASON_COLOR), 'L2: причина в подписи');
 run(TutorialCoach.TURN_DELAY + DT);
 check(hand.visible && hand.is_playing(), 'L2: рука после неудачи');
-run(TutorialCoach.REASON_HOLD);
-check(label.text === coach.caption() && label.text === tr('Нажми на блок, чтобы повернуть его'), 'L2: подпись вернулась через REASON_HOLD');
 // Поставил без поворота — навык не пройден; повернул и поставил — пройден.
 coach.on_own_move(m2.rect);
 check(coach.skill === Tutorial.ROTATE, 'L2: ход без поворота — навык не пройден');
@@ -151,7 +151,7 @@ check(coach.skill === 0 && GameState.has_skill(Tutorial.ROTATE), 'L2: повер
 const guard = Tutorial.GUARD_LEVELS;
 G.start_level(guard);
 settle();
-check(coach.skill === Tutorial.ONE_NUMBER && label.visible && near(coach.countdown, TutorialCoach.FIRST_DELAY), `L${guard}: навык, подпись, отсчёт`);
+check(coach.skill === Tutorial.ONE_NUMBER && near(coach.countdown, TutorialCoach.FIRST_DELAY), `L${guard}: навык, отсчёт`);
 const m3 = coach.next_move();
 check(m3.slot === 0 && board.has_twin_next_to(m3.rect), `L${guard}: первый ход руки ${JSON.stringify(m3)}`);
 const far = G.level_data.solution.find((r) => !board.has_twin_next_to(r));
@@ -164,27 +164,16 @@ check(near(after_pair, TutorialCoach.LONG_IDLE) && near(coach.countdown, Tutoria
   `L${guard}: после хода на пару ${after_pair}, после нажатия ${coach.countdown}`);
 coach.on_level_complete();
 check(coach.skill === 0 && GameState.has_skill(Tutorial.ONE_NUMBER), `L${guard}: победа — навык ONE_NUMBER`);
-// Причины: у каждой красной причины есть текст; OK и OUTSIDE — без текста.
-for (const [k, v] of Object.entries(Tutorial.Issue)) {
-  const t = coach.reason_text(v, 5);
-  check((v === Tutorial.Issue.OK || v === Tutorial.Issue.OUTSIDE) ? t === '' : t !== '', `причина ${k}: «${t}»`);
-}
+// Наведение блока на неверное место и возврат после тупика — без слов.
 drag.hover_changed.emit(Tutorial.Issue.OCCUPIED, 0);
-check(label.text === tr('Блоки не должны накладываться') && coach._reason_left === 0.0, 'наведение: причина держится, пока блок над местом');
-drag.hover_changed.emit(Tutorial.Issue.OK, 0);
-check(label.text === coach.caption(), 'наведение на верное место — подпись навыка');
-
-// --- После обучения: без навыка и подписи; тупик без подписи — сообщение.
-G.start_level(guard + 1);
-check(coach.skill === 0 && !label.visible && near(coach.countdown, TutorialCoach.LONG_IDLE), `L${guard + 1}: навык ${coach.skill}, подпись ${label.visible}`);
-check(coach.caption() === tr('Блок накрывает одно число, и его размер равен этому числу'), 'подпись без навыка — правило шикаку');
 drag.returned.emit(0, Tutorial.Issue.DEAD_END, 0);
-check(toast.is_shown() && toast.shown_text().replaceAll('\n', ' ') === tr('Так остальные блоки не поместятся'), 'тупик без подписи — сообщение');
-toast.dismiss();
-// «Лаборатория»: правило механики — подпись над полем.
-coach.set_rule('holes');
-check(label.visible && label.text === tr(LabLevels.rule('holes')) && label.text !== '', `правило механики: «${label.text}»`);
-check(coach.rule_text('nope') === '', 'не механика — без правила');
+check(toasts === 0, 'причины словами не показываются');
+
+// --- После обучения: без навыка.
+G.start_level(guard + 1);
+check(coach.skill === 0 && near(coach.countdown, TutorialCoach.LONG_IDLE), `L${guard + 1}: навык ${coach.skill}`);
+drag.returned.emit(0, Tutorial.Issue.DEAD_END, 0);
+check(toasts === 0, 'тупик после обучения — без сообщения');
 
 // --- Подсказка HINT: на уровнях HINT_FROM..HINT_TO после HINT_IDLE простоя — пульс кнопки, один раз.
 GameState.tutorial &= ~Tutorial.HINT;
@@ -208,17 +197,14 @@ G.paused = true; const idle0 = coach.idle; run(1); G.paused = false;
 check(coach.idle === idle0, 'в паузе простой идёт');
 Fx.pulse = pulse0;
 
-// --- Урок сердец: текст, задержка, greet; ошибка — навык пройден.
-check(coach.hearts_text(1) === tr('У тебя одно сердце: ошибка сожжёт его')
-  && coach.hearts_text(3) === fmt(tr('У тебя %d сердца: ошибка сжигает одно'), 3)
-  && coach.hearts_text(5) === fmt(tr('У тебя %d сердец: ошибка сжигает одно'), 5), 'тексты урока сердец');
+// --- Урок сердец: задержка, greet без сообщения; ошибка — навык пройден.
 GameState.tutorial &= ~Tutorial.HEARTS;
 G.start_level(4, false);
 check(coach.hearts_lesson < 0, 'без сердец — без урока');
 G.start_level(4, true);
 check(near(coach.hearts_lesson, TutorialCoach.HEARTS_DELAY), `урок сердец ждёт HEARTS_DELAY (${coach.hearts_lesson})`);
 run(TutorialCoach.HEARTS_DELAY + DT);
-check(coach.hearts_shown && greets === 1 && toast.is_shown() && toast.shown_text().replaceAll('\n', ' ') === coach.hearts_text(3), 'урок сердец показан');
+check(coach.hearts_shown && greets === 1 && toasts === 0, 'урок сердец: сердца подпрыгнули, сообщения нет');
 check(!GameState.has_skill(Tutorial.HEARTS), 'урок сердец показан — навык ещё не пройден');
 coach.on_mistake();
 check(GameState.has_skill(Tutorial.HEARTS), 'сгорело сердце — навык HEARTS');
@@ -245,11 +231,7 @@ check(near(coach.countdown, 2.0), 'смена раскладки без руки
 G.mistake = true;
 check(Object.keys(coach.next_move()).length === 0, 'ошибочный блок на поле — рука всё равно показывает ход');
 G.mistake = false;
-// Язык: подпись переводится show_caption.
-TranslationServer.set_locale('en');
-coach.show_caption();
-check(label.text === tr('Число — это размер блока. Перетащи блок на его число') && label.text !== 'Число — это размер блока. Перетащи блок на его число', `подпись на en: «${label.text}»`);
-TranslationServer.set_locale('ru');
+check(toasts === 0, `тренер показал сообщений: ${toasts}`);
 
 console.log(`coach: ok ${ok}, bad ${bad}`);
 process.exit(bad ? 1 : 0);

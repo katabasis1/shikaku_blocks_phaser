@@ -8,7 +8,6 @@
 import { Node } from '../../gd/node.js';
 import { register_script } from '../../gd/scene.js';
 import { Vector2 } from '../../gd/math.js';
-import { tr } from '../../core/i18n.js';
 import { GameState } from '../../autoload/game_state.js';
 import { Audio } from '../../autoload/audio.js';
 import { YSDK } from '../../autoload/ysdk.js';
@@ -87,7 +86,7 @@ export class HintController extends Node {
     this.ad_pending = false;
     if (this._game.finished) return;
     if (rewarded) this.give(true);
-    else this._game.toast.show_text(tr('Подсказка откроется после просмотра рекламы'), 2.0);
+    else Fx.hop(this._game.hint_button); // реклама не досмотрена — кнопка подсказки подпрыгивает, без сообщения
   }
 
   // Ставит блок из лотка на его место в решении rects. false — подходящего нет. 14.6g, переделано 12.10: блок сразу
