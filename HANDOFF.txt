@@ -293,3 +293,18 @@
   Enter / «домой», переигровка, перевод счёта.
   27 тестов зелёные, сборка: game.js 1275 КБ (gzip 360 КБ). В браузере не смотрели (прокрутка пальцем/колесом — тоже).
   Дальше: leaders (leaders, leader_rows), lab (lab, lab_row), themes/main_theme.tres.
+- [26.12 сессия 18] Перенесены scenes/leaders/leader_rows.gd -> leader_rows.js (LeaderRows), leaders.gd -> leaders.js
+  (LeadersScreen), scenes/lab/lab_row.gd -> lab_row.js (LabRow), lab.gd -> lab.js (LabScreen); все в scripts_index.js.
+  Отличия: LeaderRows — TextLine с OVERRUN_TRIM_ELLIPSIS заменён на trim_ellipsis (gd/text.js) + draw_string, базовая
+  линия = верх строки + ascent (как TextLine.draw); добавлен shown_name(row) для тестов. LeadersScreen — Tab объект,
+  data — объект ({} — ждём, как пустой словарь), перевод через TranslationServer.changed. LabScreen — rows: Map,
+  LabLevels.first_open() без открытых — null. Подписки на YSDK — с контекстом this (Signal сам снимает освобождённых).
+  themes/main_theme.tres отмечен [x]: тема уже грузится из scenes_data/theme_main_theme.js (tscn2js) в main.js и во
+  всех тестах; не используется только font_focus_color — он равен font_color, а фокуса у кнопок порта нет (FOCUS_NONE,
+  focus-стили в теме пустые), так что разницы нет.
+  Новый tests/leaders_lab.test.mjs (56 ok): _test_leaders (модель: разрыв, дубликат, имена, старый API, подгонка 14
+  строк; экран вне Яндекса / гость / 40-й, вкладки, ru/en/tr, альбом) и _test_lab_screen (карточки, звёзды, касания и
+  курсор ряда, уровни вне ряда, правила в две строки на трёх языках, колонна); сверх: рисование строк (медали, плашка,
+  «…»), сигналы YSDK (вход, новый результат, SDK грузится), Esc / ← / Enter.
+  28 тестов зелёные, сборка: game.js 1286 КБ (gzip 363 КБ). Все сцены и скрипты из плана перенесены.
+  Дальше: запустить в браузере и чинить; selftest — оставшиеся выборочные проверки; zip для Яндекса.

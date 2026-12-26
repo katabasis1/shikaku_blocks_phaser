@@ -38,6 +38,10 @@ import './scenes/game/chapter_card.js';
 import './scenes/game/game.js';
 import './scenes/map/map_path.js';
 import './scenes/map/level_map.js';
+import './scenes/leaders/leader_rows.js';
+import './scenes/leaders/leaders.js';
+import './scenes/lab/lab_row.js';
+import './scenes/lab/lab.js';
 
 // theme/juice.tres — общий JuiceConfig (Juice.shared_config()): один объект на всю игру.
 register_res('res://theme/juice.tres', () => JUICE);
