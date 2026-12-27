@@ -985,3 +985,24 @@ Godot -> docs/godot/ (пакет уровней тот же, VERSION 3); 3) node
   (поверх состояния сессии 45 — любого из трёх патчей сессии 45). Проверено: cbf6617 + полный == cbf6617 + патч сессии 45
   + metrika_after_s45 == Pod (без qa/, promo/shots, promo/video). Игра и сборка не менялись — архив
   release/…_price_text.zip (сессия 44) годен. Сессия 46 закрыта.
+
+=== СЕССИЯ 47 (27.12.2026 ~22:00 МСК): лидерборд серии — dailystreak вместо daily_streak ===
+Запрос: пользователь заводит лидерборды в консоли Яндекс Игр. score создался, daily_streak — нет: поле
+технического имени красное; dailystreak (без «_») консоль принимает. Просьба: поменять имя в коде, отдать архив
+для GitHub и архив для консоли. Pod был новый и пустой — поднят restore_pod.sh из GitHub main c8e1a66 (без
+chrome-aws-lambda: снимков/видео/pay_e2e в этой сессии нет).
+План: 1) YSDK.DAILY_LEADERBOARD_NAME = dailystreak (единственное место имени в коде); 2) документы с именем
+таблицы; 3) тесты, сборка, smoke; 4) релизный архив, архив исходников и патч против c8e1a66.
+- [47.1] В POD: src/autoload/ysdk.js — DAILY_LEADERBOARD_NAME 'daily_streak' -> 'dailystreak' (единственное место имени
+  в коде: отправка серии, экран лидеров и journal leaderboard_sent в сохранении берут имя отсюда). Документы с
+  именем таблицы: docs/godot/README.txt («Функции Яндекса», экран лидеров 18.3, сохранение), MODERATION.txt,
+  PROMO.txt (score — основной); docs/godot/PLAN.txt — история Godot, не трогали. CHANGELOG (1.0.0, «Для команды»:
+  лидерборды score и dailystreak), PLAN (2.2: лидерборды в консоли [x], 16.7a — новый архив, 16.3b — вкладка
+  «СЕРИЯ»), HANDOFF (сессия 47, архивы и патч). Версия не поднималась: 1.0.0 ещё не выпущена.
+- [47.2] Проверки: 34/34 теста (metrika_levels — из Pod: в /tmp/w нет docs/godot/levels_report.txt, sync_to_tmp.sh
+  docs не копирует, поэтому из /tmp/w тест падает KeyError 201 и до правки). Сборка: game.js отличается от сборки
+  c8e1a66 только строкой DAILY_LEADERBOARD_NAME:"dailystreak", остальные файлы dist совпадают; smoke OK (dist и
+  распакованный релизный архив). pay_e2e и снимки не гонялись — нет chrome-aws-lambda, а магазин не менялся.
+- [47.3] Архивы: release/shikaku_blocks_phaser_2026-12-27_dailystreak.zip (консоль, index.html в корне);
+  release/shikaku_blocks_phaser_github_2026-12-27_dailystreak.zip (исходники = GitHub c8e1a66 + сессия 47);
+  patches/dailystreak_vs_github_main_c8e1a66_2026-12-27.patch (git apply --check на c8e1a66 — ок). Сессия 47 закрыта.

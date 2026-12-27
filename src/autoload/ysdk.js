@@ -27,7 +27,9 @@ export const YSDK = {
   flags_settled: new Signal(),
 
   LEADERBOARD_NAME: 'score',
-  DAILY_LEADERBOARD_NAME: 'daily_streak',
+  // Техническое имя таблицы серии в консоли Яндекс Игр. Не daily_streak, как в Godot: консоль его не приняла (поле
+  // имени красное), а dailystreak без «_» — приняла (сессия 47). Поменяли имя в консоли — поменять и здесь.
+  DAILY_LEADERBOARD_NAME: 'dailystreak',
   DEFAULTS: D,
   FLAG_FROM_LEVEL_MIN: 1, FLAG_FROM_LEVEL_MAX: 1000, FLAG_INTERVAL_MS_MIN: 60000, FLAG_INTERVAL_MS_MAX: 3600000,
   FLAG_FIRST_AFTER_MS_MAX: 3600000, FLAG_FREE_HINTS_MAX: 5, FLAG_HEARTS_MAX: 5, FLAG_REVIVE_MAX: 10,
