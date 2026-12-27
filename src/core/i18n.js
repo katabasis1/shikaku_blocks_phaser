@@ -7,7 +7,10 @@ import fr from '../i18n/fr.js';
 import de from '../i18n/de.js';
 import it from '../i18n/it.js';
 import { Signal } from './signal.js';
+import PORT_TEXTS from '../i18n/port_texts.js';
 const TABLES = { en, tr: tr_, es, pt, fr, de, it }; // сессия 26: + es, pt (бразильский), fr; сессия 30: + de, it
+// Сессия 37: строки только порта (i18n/port_texts.js); перевод из .po, если есть, важнее.
+for (const [id, row] of Object.entries(PORT_TEXTS)) for (const code in TABLES) if (row[code] && !TABLES[code][id]) TABLES[code][id] = row[code];
 let locale = 'ru';
 export const TranslationServer = {
   changed: new Signal(), // NOTIFICATION_TRANSLATION_CHANGED

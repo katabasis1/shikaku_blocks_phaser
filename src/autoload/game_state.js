@@ -22,7 +22,18 @@ export const GameState = {
 
   SAVE_PATH: 'save.cfg',
   LEADERBOARD_MAX: 1 << 30,
-  SAVE_VERSION: 9,
+  SAVE_VERSION: 10,
+  // 21.7 (сессии 37–38): покупки. Запас вида = сумма засчитанных покупок − потрачено. Засчитанные — журнал shop_paid
+  // (токен покупки Яндекса -> вид и количество): облако и устройство сливаются ОБЪЕДИНЕНИЕМ журналов, поэтому покупка на
+  // втором устройстве до синхронизации не теряется, а один токен не засчитывается дважды (сессия 38: раньше «куплено»
+  // сливалось максимумом и две такие покупки давали одну). «Потрачено» только растёт и сливается максимумом
+  // (одновременные траты на двух устройствах — игроку в плюс). Сброс прогресса (wipe/reset) покупки не трогает.
+  SHOP_KINDS: ['hints', 'revives'],
+  SHOP_PAID_MAX: 1000, // предел журнала при загрузке — защита от мусора (столько покупок у живого игрока не бывает)
+  shop_changed: new Signal(),
+  no_ads: false,
+  shop_paid: new Map(), // токен -> { kind, amount }, в порядке засчитывания
+  shop_spent: { hints: 0, revives: 0 },
   SETTINGS_PATH: 'settings.cfg',
   // Попытки уровней (сессия 25): только на этом устройстве, в облачное сохранение не входят.
   ATTEMPTS_PATH: 'attempts.cfg',
@@ -342,7 +353,77 @@ export const GameState = {
       daily: { date: S.daily_last_date, streak: S.daily_streak, best_streak: S.daily_best_streak,
         score: S.daily_last_score, stars: S.daily_last_stars, frozen: S.daily_frozen },
       leaderboard: mapToObj(S.leaderboard_sent),
+      shop: S._shop_to_save(),
     };
+  },
+  // --- Покупки (21.7): «Без рекламы» и запасы подсказок/сердец. Логика покупок — autoload/shop.js. ---
+  // Сколько единиц вида kind куплено всего (сумма журнала).
+  stock_bought(kind, paid = GameState.shop_paid) { let n = 0; for (const p of paid.values()) if (p.kind === kind) n += p.amount; return n; },
+  stock_left(kind) {
+    const S = GameState;
+    return S.SHOP_KINDS.includes(kind) ? Math.max(0, S.stock_bought(kind) - S.shop_spent[kind]) : 0;
+  },
+  // Потратить одну единицу запаса kind; false — запаса нет.
+  spend_stock(kind) {
+    const S = GameState;
+    if (S.stock_left(kind) <= 0) return false;
+    S.shop_spent[kind] += 1;
+    S.save_game();
+    S.shop_changed.emit();
+    return true;
+  },
+  // Засчитать покупку: +amount к запасу kind; token — токен покупки Яндекса (тот же второй раз не засчитывается).
+  add_stock(kind, amount, token) {
+    const S = GameState;
+    const t = token === null || token === undefined ? '' : String(token);
+    if (!S.SHOP_KINDS.includes(kind) || !isNum(amount) || gdInt(amount) <= 0 || t === '' || S.has_shop_token(t)) return false;
+    S.shop_paid.set(t, { kind, amount: gdInt(amount) });
+    S.save_game();
+    S.shop_changed.emit();
+    return true;
+  },
+  has_shop_token(token) { return GameState.shop_paid.has(String(token)); },
+  set_no_ads(on) {
+    const S = GameState;
+    if (S.no_ads === !!on) return false;
+    S.no_ads = !!on;
+    S.save_game();
+    S.shop_changed.emit();
+    return true;
+  },
+  // В сохранении: shop = { no_ads, paid: [[токен, вид, сколько], …], spent: { hints, revives } }.
+  _shop_to_save() {
+    const S = GameState;
+    return { no_ads: S.no_ads, paid: [...S.shop_paid].map(([t, p]) => [t, p.kind, p.amount]), spent: { ...S.shop_spent } };
+  },
+  _shop_from_save(raw) {
+    const S = GameState;
+    const res = { no_ads: false, paid: new Map(), spent: { hints: 0, revives: 0 } };
+    if (!isDict(raw)) return res;
+    res.no_ads = raw.no_ads === true;
+    for (const e of Array.isArray(raw.paid) ? raw.paid : []) {
+      if (res.paid.size >= S.SHOP_PAID_MAX) break;
+      if (!Array.isArray(e) || typeof e[0] !== 'string' || e[0] === '' || !S.SHOP_KINDS.includes(e[1]) || !isNum(e[2])) continue;
+      const amount = gdInt(e[2]);
+      if (amount > 0 && !res.paid.has(e[0])) res.paid.set(e[0], { kind: e[1], amount });
+    }
+    const spent = isDict(raw.spent) ? raw.spent : {};
+    for (const k of S.SHOP_KINDS) {
+      const v = Math.max(0, gdInt(isNum(spent[k]) ? spent[k] : 0));
+      res.spent[k] = Math.min(v, S.stock_bought(k, res.paid)); // потратить больше купленного нельзя — мусор
+    }
+    return res;
+  },
+  // Слить покупки из облака с местными: «Без рекламы» — или, журнал — объединение, потрачено — максимум.
+  // true — что-то изменилось.
+  _merge_shop(cloud) {
+    const S = GameState;
+    let changed = false;
+    if (cloud.no_ads && !S.no_ads) { S.no_ads = true; changed = true; }
+    for (const [t, p] of cloud.paid) if (!S.shop_paid.has(t)) { S.shop_paid.set(t, { kind: p.kind, amount: p.amount }); changed = true; }
+    for (const k of S.SHOP_KINDS) if (cloud.spent[k] > S.shop_spent[k]) { S.shop_spent[k] = cloud.spent[k]; changed = true; }
+    if (changed) S.shop_changed.emit();
+    return changed;
   },
   apply_save_data(data) {
     const S = GameState;
@@ -361,26 +442,33 @@ export const GameState = {
     S.daily_last_stars = p.daily.stars;
     S.daily_frozen = p.daily.frozen;
     S.leaderboard_sent = p.sent;
+    S.no_ads = p.shop.no_ads;
+    S.shop_paid = p.shop.paid;
+    S.shop_spent = p.shop.spent;
     S._recount_total();
     S.progress_changed.emit();
+    S.shop_changed.emit();
   },
   merge_save_data(data) {
     const S = GameState;
     if (!isDict(data) || Object.keys(data).length === 0) return false;
     const p = S._parse_save(data);
-    const sent_changed = S._merge_sent(p.sent);
+    // Покупки сливаются при любой эпохе: сброс прогресса их не отменяет (21.7).
+    const sent_changed = S._merge_sent(p.sent) | S._merge_shop(p.shop);
     if (p.epoch < S.epoch) {
       if (sent_changed) S.save_game();
-      return sent_changed;
+      return !!sent_changed;
     }
     if (p.epoch > S.epoch) {
       const keep = new Map(S.leaderboard_sent);
+      const shop = S._shop_from_save(S._shop_to_save());
       S.apply_save_data(data);
       S.leaderboard_sent = keep;
+      S._merge_shop(shop);
       S.save_game();
       return true;
     }
-    let changed = sent_changed;
+    let changed = !!sent_changed;
     const cloud_level = gdInt(data.level ?? 1);
     if (cloud_level > S.level) { S.level = cloud_level; changed = true; }
     if (p.legacy > S.legacy_score) { S.legacy_score = p.legacy; changed = true; }
@@ -413,6 +501,7 @@ export const GameState = {
       daily: GameState._daily_from_save(data.daily ?? {}),
       sent: GameState._sent_from_save(data.leaderboard ?? {}),
       skipped: GameState._skipped_from_save(data.level_skipped ?? []),
+      shop: GameState._shop_from_save(data.shop ?? {}),
     };
   },
   _daily_from_save(raw) {

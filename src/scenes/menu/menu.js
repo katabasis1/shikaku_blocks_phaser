@@ -3,6 +3,9 @@
 // «УРОВЕНЬ N»), светлые «ЗАДАЧА ДНЯ» (вторая строка — живая серия) и «УРОВНИ». Сверху по центру — счёт со звездой
 // (HudHeader.layout_score_row), справа — шестерёнка (SettingsPanel), слева — кубок (лидеры). В отладочной сборке под
 // «УРОВНЯМИ» — «ЛАБОРАТОРИЯ» (создаётся в коде).
+// Магазин (21.7, сессия 39; в Godot нет): светлая «МАГАЗИН» под «УРОВНЯМИ» (создаётся в коде) — только когда платежи
+// подключены и в каталоге есть наши товары (Shop.is_open()); открывает ShopPanel (тоже из кода). Колонна кнопок
+// (column_layout) остаётся на месте из menu.tscn, пока влезает выше COLUMN_BOTTOM, иначе поднимается целиком.
 // Первый запуск (20.6): меню — первая сцена запуска, но игрок без прогресса его не видит — сразу уровень 1; в Яндекс
 // Играх сначала ждём облако (не дольше FIRST_LAUNCH_CLOUD_WAIT_MS). Решает только меню — первая сцена запуска.
 // «Заморозка» серии (21.4): пропущен ровно вчерашний день — «СЕРИЯ N · СПАСТИ», нажатие открывает StreakPanel;
@@ -32,6 +35,10 @@ import { HudHeader } from '../game/hud_header.js';
 import { SettingsPanel } from '../ui/settings_panel.js';
 import { StreakPanel } from '../ui/streak_panel.js';
 import { HeartsPanel } from '../ui/hearts_panel.js';
+import '../ui/shop_panel.js'; // регистрирует ShopPanel (res://scenes/ui/shop_panel.gd)
+import { Shop } from '../../autoload/shop.js';
+import { load } from '../../gd/resources.js';
+import { Color } from '../../core/color.js';
 import './menu_logo.js';
 
 const GAME_SCENE = 'res://scenes/game/game.tscn';
@@ -40,6 +47,20 @@ const LEADERS_SCENE = 'res://scenes/leaders/leaders.tscn';
 // Кнопка «Лаборатории» (только отладочная сборка): место в колонне под «УРОВНЯМИ», размер подписи.
 const LAB_RECT = new Rect2(200.0, 1154.0, 320.0, 84.0);
 const LAB_FONT = 34;
+// Колонна кнопок (сессия 39): высоты и зазоры — как в menu.tscn («ИГРАТЬ» 140, «ЗАДАЧА ДНЯ» и «УРОВНИ» по 110, зазоры
+// 24 и 20); «МАГАЗИН» — как «УРОВНИ» (SHOP_RECT: x и размер, y — от раскладки, шрифт 44), «ЛАБОРАТОРИЯ» — LAB_RECT.
+// Верх — COLUMN_TOP (как в menu.tscn), пока низ колонны не ниже COLUMN_BOTTOM; иначе колонна поднимается целиком
+// (магазин: на 14, в отладке с «Лабораторией» — на 118, до 22 под логотипом).
+const COLUMN_TOP = 730.0;
+const COLUMN_BOTTOM = 1250.0;
+const COLUMN = [['play', 140.0, 0.0], ['daily', 110.0, 24.0], ['levels', 110.0, 20.0]];
+const SHOP_RECT = new Rect2(140.0, 0.0, 440.0, 110.0);
+const SHOP_FONT = 44;
+const SHOP_GAP = 20.0;
+const LAB_GAP = 20.0;
+const SHOP_SCENE = 'res://scenes/ui/shop_panel.tscn';
+// Появление «МАГАЗИНА» (каталог пришёл, пока меню на экране), с.
+const SHOP_FADE = 0.25;
 // Счёт в верхнем ряду — размер шрифта (у шапки игры 38: здесь он один в ряду).
 const SCORE_SIZE = 44;
 // Первый запуск (20.6): сколько ждать ответа облака, мс, и за сколько проявить меню, если прогресс пришёл, с.
@@ -50,6 +71,8 @@ export class Menu extends Control {
   static _gd_class = 'Control';
   static GAME_SCENE = GAME_SCENE; static MAP_SCENE = MAP_SCENE; static LEADERS_SCENE = LEADERS_SCENE;
   static LAB_RECT = LAB_RECT; static LAB_FONT = LAB_FONT; static SCORE_SIZE = SCORE_SIZE;
+  static COLUMN_TOP = COLUMN_TOP; static COLUMN_BOTTOM = COLUMN_BOTTOM; static SHOP_RECT = SHOP_RECT; static SHOP_FONT = SHOP_FONT;
+  static SHOP_FADE = SHOP_FADE;
   static FIRST_LAUNCH_CLOUD_WAIT_MS = FIRST_LAUNCH_CLOUD_WAIT_MS; static FIRST_LAUNCH_REVEAL = FIRST_LAUNCH_REVEAL;
   // Первая сцена этого запуска уже была (решение о первом запуске — один раз за запуск).
   static _launch_checked = false;
@@ -60,6 +83,8 @@ export class Menu extends Control {
     super();
     this.star_shadow = null;
     this.lab_button = null; // «ЛАБОРАТОРИЯ»; null — сборка не отладочная
+    this.shop_button = null; // «МАГАЗИН» (виден при Shop.is_open())
+    this.shop_panel = null; // окно магазина (ShopPanel)
     this.launching = false; // идёт первый запуск: меню скрыто, ждём облако
   }
 
@@ -88,6 +113,8 @@ export class Menu extends Control {
     this.streak_panel.save_pressed.connect(() => this._on_streak_save(), this);
     this.streak_panel.new_streak_pressed.connect(() => this._on_streak_new(), this);
     if (OS.is_debug_build()) this.lab_button = this.make_lab_button();
+    this.shop_button = this.make_shop_button();
+    this.shop_panel = this.make_shop_panel();
     // Наведение и курсор-«рука»; масштаб «Играть» ведёт дыхание (анимация idle) — ей только курсор.
     Desktop.add_hover_all(this, [this.play_button]);
     // Колонна одна в обеих раскладках, но режим помним: игра начнёт с него (гистерезис).
@@ -98,6 +125,8 @@ export class Menu extends Control {
     GameState.progress_changed.connect(() => this._refresh(), this);
     TranslationServer.changed.connect(() => this._notification(NOTIFICATION_TRANSLATION_CHANGED), this);
     this._refresh();
+    Shop.changed.connect(() => this._sync_shop(true), this);
+    this._sync_shop(false);
     this.anim.play('idle');
     if (this._claim_launch() && !GameState.has_progress()) {
       this._first_launch();
@@ -156,7 +185,7 @@ export class Menu extends Control {
 
   // Enter — «Играть». Открытые настройки ловят ввод сами; в первый запуск меню скрыто — Enter не действует.
   _unhandled_input(event) {
-    if (this.launching || this.streak_panel.visible) return;
+    if (this.launching || this.streak_panel.visible || this.shop_panel.visible) return;
     if (Desktop.key_pressed(event, KEY_ENTER) || Desktop.key_pressed(event, KEY_KP_ENTER)) {
       this.get_viewport().set_input_as_handled();
       this._on_play_pressed();
@@ -197,7 +226,7 @@ export class Menu extends Control {
   }
 
   _blocked() {
-    return this.settings_panel.visible || this.streak_panel.visible || Transition.is_busy();
+    return this.settings_panel.visible || this.streak_panel.visible || this.shop_panel.visible || Transition.is_busy();
   }
 
   _on_play_pressed() {
@@ -301,6 +330,69 @@ export class Menu extends Control {
     b.pivot_offset = LAB_RECT.size.mul(0.5);
     b.pressed.connect(() => this._on_lab_pressed(), this);
     return b;
+  }
+
+  // Верх каждой кнопки колонны: { play, daily, levels[, shop][, lab] } (см. COLUMN_TOP / COLUMN_BOTTOM).
+  static column_layout(shop, lab) {
+    const items = COLUMN.slice();
+    if (shop) items.push(['shop', SHOP_RECT.size.y, SHOP_GAP]);
+    if (lab) items.push(['lab', LAB_RECT.size.y, LAB_GAP]);
+    let h = 0.0;
+    for (const [, size, gap] of items) h += size + gap;
+    let y = Math.min(COLUMN_TOP, COLUMN_BOTTOM - h);
+    const out = {};
+    for (const [key, size, gap] of items) { y += gap; out[key] = y; y += size; }
+    return out;
+  }
+
+  _layout_column() {
+    const tops = Menu.column_layout(this.shop_button.visible, this.lab_button !== null);
+    const nodes = { play: this.play_button, daily: this.daily_button, levels: this.levels_button, shop: this.shop_button, lab: this.lab_button };
+    for (const key in tops) nodes[key].position = new Vector2(nodes[key].position.x, tops[key]);
+  }
+
+  // Таблетка «МАГАЗИН» под «УРОВНЯМИ» (как «УРОВНИ»: светлая, 440×110, шрифт 44); скрыта, пока магазин закрыт.
+  make_shop_button() {
+    const b = new PillButton();
+    b.name = 'ShopButton';
+    b.tone = Tone.LIGHT;
+    b.focus_mode = FOCUS_NONE;
+    b.text = 'МАГАЗИН';
+    b.add_theme_font_size_override('font_size', SHOP_FONT);
+    b.visible = false;
+    this.content.add_child(b);
+    b.position = SHOP_RECT.position.clone();
+    b.size = SHOP_RECT.size.clone();
+    b.pivot_offset = SHOP_RECT.size.mul(0.5);
+    b.pressed.connect(() => this._on_shop_pressed(), this);
+    return b;
+  }
+
+  // Окно магазина — поверх меню (последний ребёнок); ShopPanel следит за Shop сам.
+  make_shop_panel() {
+    const p = load(SHOP_SCENE).instantiate();
+    p.name = 'ShopPanel';
+    this.add_child(p);
+    return p;
+  }
+
+  // «МАГАЗИН» — по Shop.is_open(), колонна — под него. animate: магазин открылся, пока меню на экране, — проявить.
+  _sync_shop(animate) {
+    const on = Shop.is_open();
+    const was = this.shop_button.visible;
+    this.shop_button.visible = on;
+    if (on !== was || !animate) this._layout_column();
+    if (!on && this.shop_panel.visible) this.shop_panel.close();
+    if (on && !was && animate && !GameState.reduce_motion && this.shop_button.is_inside_tree()) {
+      this.shop_button.modulate = new Color(1, 1, 1, 0);
+      this.shop_button.create_tween().tween_property(this.shop_button, 'modulate', new Color(1, 1, 1, 1), SHOP_FADE);
+    }
+  }
+
+  _on_shop_pressed() {
+    if (this._blocked() || !Shop.is_open()) return;
+    Audio.play(Audio.CLICK);
+    this.shop_panel.open();
   }
 
   _on_lab_pressed() {

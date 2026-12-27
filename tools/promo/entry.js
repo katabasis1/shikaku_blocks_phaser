@@ -2,3 +2,6 @@
 import '../../src/main.js';
 import { Promo } from './promo_page.js';
 window.__promo = Promo;
+// Сессия 40: магазин для tools/ui_shot.mjs --mode shop (подставить каталог без Яндекса).
+import { Shop } from '../../src/autoload/shop.js';
+window.__shop = Shop;

@@ -5,7 +5,9 @@
 загрузки. Godot-версия больше не поддерживается (docs/GODOT_LEGACY.txt).
 
 Репозиторий: github.com/katabasis1/shikaku_blocks_phaser (ветка main). Рабочая копия и всё остальное — Pod «шикаку»
-(id vlt_se8GjQoXgC4Wc5), каталог phaser_port/. GitHub отстаёт от Pod, пока пользователь не применит патч (HANDOFF.txt).
+(с 27.12, сессия 37 — id vlt_CvSgrwomuZegQR; прежний vlt_se8GjQoXgC4Wc5 недоступен), каталог phaser_port/. GitHub
+отстаёт от Pod, пока пользователь не применит патч (HANDOFF.txt). Pod бывает новым и пустым — тогда он поднимается
+из GitHub за пару минут: HANDOFF.txt, «Новый пустой Pod».
 
 ЧИТАТЬ ПО ПОРЯДКУ
 1. HANDOFF.txt        — правила работы (всё сразу в Pod!), окружение за минуту, частые команды, текущее состояние.
@@ -29,7 +31,8 @@
 - src/scripts/, src/scenes_data/, src/shaders/ — игра (имена = имена .gd/.tscn/.gdshader Godot); src/i18n/ — переводы
                           (ключ = русский текст).  src/ — ИСТОЧНИК ПРАВДЫ, конвертеры из Godot не перезапускать.
 - public/               — index.html (экран загрузки, Яндекс SDK, ошибки на 8 языках) и assets/ (атлас, шрифты, звук).
-- tests/*.test.mjs      — 31 тест на node.   tools/ — сборка (build.mjs), smoke_boot, патч, окружение, промо, снимки.
+- tests/*.test.mjs      — 33 теста на node.  tools/ — сборка (build.mjs), smoke_boot, патч, окружение, промо, снимки,
+                          оплата в браузере на поддельном SDK (pay_e2e.mjs + fake_ysdk.js).
 - qa/                   — снимки для проверки глазами (в GitHub не идут).
 
 POD ВНЕ phaser_port/

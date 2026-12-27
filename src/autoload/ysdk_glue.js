@@ -170,6 +170,65 @@ export function installGlue() {
 			}).catch(function (err) { push("review", { value: false, reason: String(err) }); });
 		} catch (e) { push("review", { value: false, reason: String(e) }); }
 	};
+	// 21.7 (сессия 37): платежи. Каталог -> «catalog», покупки игрока -> «purchases» (их нет без входа в аккаунт —
+	// тогда «purchases_failed», магазин всё равно открыт), оплата -> «purchase». Новый SDK — ysdk.payments, старый —
+	// ysdk.getPayments(). Цена — как в каталоге (price «100 YAN», priceValue, код и картинка валюты).
+	B.payments = null;
+	function purchaseList(list) {
+		var out = [];
+		list = list || [];
+		for (var i = 0; i < list.length; i++) {
+			var p = list[i] || {};
+			out.push({ id: String(p.productID || ""), token: String(p.purchaseToken || "") });
+		}
+		return out;
+	}
+	B.loadPurchases = function () {
+		try {
+			B.payments.getPurchases().then(function (list) { push("purchases", purchaseList(list)); })
+			.catch(function (err) { push("purchases_failed", String((err && err.message) || err || "")); });
+		} catch (e) { push("purchases_failed", String(e)); }
+	};
+	B.initPayments = function () {
+		function fail(err) { push("pay_failed", String((err && err.message) || err || "error")); }
+		try {
+			var y = B.ysdk;
+			var p = (y && y.payments && y.payments.getCatalog) ? Promise.resolve(y.payments)
+				: (y && y.getPayments) ? y.getPayments({ signed: false }) : null;
+			if (!p) { fail("UNAVAILABLE"); return; }
+			p.then(function (payments) {
+				B.payments = payments;
+				return payments.getCatalog();
+			}).then(function (list) {
+				var out = [];
+				list = list || [];
+				for (var i = 0; i < list.length; i++) {
+					var it = list[i] || {};
+					var img = "";
+					try { img = it.getPriceCurrencyImage ? String(it.getPriceCurrencyImage("medium") || "") : ""; } catch (e) {}
+					out.push({ id: String(it.id || ""), title: String(it.title || ""), price: String(it.price || ""),
+						value: String(it.priceValue || ""), currency: String(it.priceCurrencyCode || ""), currency_image: img });
+				}
+				push("catalog", out);
+				B.loadPurchases();
+			}).catch(fail);
+		} catch (e) { fail(e); }
+	};
+	B.purchase = function (id) {
+		function fail(err) { push("purchase", { id: id, ok: false, reason: String((err && err.message) || err || "") }); }
+		try {
+			B.payments.purchase({ id: id }).then(function (p) {
+				p = p || {};
+				push("purchase", { id: String(p.productID || id), ok: true, token: String(p.purchaseToken || "") });
+			}).catch(fail);
+		} catch (e) { fail(e); }
+	};
+	B.consume = function (token) {
+		try { B.payments.consumePurchase(token).catch(function () {}); } catch (e) {}
+	};
+	B.hideBanner = function () {
+		try { B.ysdk.adv.hideBannerAdv(); } catch (e) {}
+	};
 	window.GodotYSDK = B;
 })();
 }

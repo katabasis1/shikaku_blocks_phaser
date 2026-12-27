@@ -3,6 +3,7 @@
 import { Time } from '../core/env.js';
 import { Tutorial } from '../scripts/tutorial.js';
 import { YSDK } from './ysdk.js';
+import { GameState } from './game_state.js';
 import { fmt } from '../core/i18n.js';
 
 export const VERSION = '1.0.0'; // project.godot application/config/version
@@ -12,7 +13,7 @@ export const Analytics = {
   READY_FLAGS_WAIT_SEC: 5.0,
   JOURNAL_SIZE: 200,
   DAILY_KEY: 'day',
-  REVIVE_RESULTS: ['rewarded', 'free', 'closed', 'not_shown'],
+  REVIVE_RESULTS: ['rewarded', 'free', 'closed', 'not_shown', 'stock'],
   STREAK_FREEZE_RESULTS: ['offer', 'rewarded', 'closed', 'not_shown', 'declined'],
   ERROR_LIMIT: 5,
   ERROR_TEXT_MAX: 140,
@@ -83,12 +84,21 @@ export const Analytics = {
     Analytics._ready_waiting = false;
     YSDK.flags_settled.disconnect(Analytics._send_game_ready);
     clearTimeout(Analytics._ready_timer);
-    Analytics.goal('game_ready', { game_ready: Analytics.ready_params(Analytics._ready_boot, Analytics.version(), YSDK.flags_from, YSDK.flag_values()) });
+    Analytics.goal('game_ready', { game_ready: Analytics.ready_params(Analytics._ready_boot, Analytics.version(), YSDK.flags_from,
+      YSDK.flag_values(), Analytics.language_params(YSDK.sdk_lang, GameState.current_language(), GameState.language_choice)) });
   },
-  ready_params(boot, ver, from, values) {
+  ready_params(boot, ver, from, values, language = null) {
     const flags = { ...values };
     flags.from = from !== '' ? from : 'wait';
-    return { boot, version: ver, flags };
+    const res = { boot, version: ver, flags };
+    if (language) res.language = language;
+    return res;
+  },
+  // 21.6 (сессия 37): доли языков в Метрике — game_ready.language = { sdk: язык Яндекса как есть (kk, uz, be… видны,
+  // хотя игра им показывает русский; 'none' — без SDK), game: язык игры, manual: выбранный вручную или 'auto' }.
+  language_params(sdk_lang, game_lang, choice) {
+    const sdk = String(sdk_lang ?? '').trim().toLowerCase();
+    return { sdk: sdk !== '' ? sdk : 'none', game: String(game_lang ?? ''), manual: choice ? String(choice) : 'auto' };
   },
   report_error(kind, where, text) {
     if (Analytics.errors_sent >= Analytics.ERROR_LIMIT) return false;
@@ -134,7 +144,8 @@ export const Analytics = {
   run_hint(paid) {
     if (Analytics.run_key === '') return;
     Analytics._hints += 1;
-    Analytics.goal('hint', { hint: { [Analytics.run_key]: paid ? 'ad' : 'free' } });
+    // paid: false — бесплатная, true — за рекламу, 'stock' — из купленного запаса (21.7).
+    Analytics.goal('hint', { hint: { [Analytics.run_key]: typeof paid === 'string' ? paid : paid ? 'ad' : 'free' } });
   },
   run_win(stars, extra = {}) {
     if (Analytics.run_key === '') return;
@@ -163,4 +174,8 @@ export const Analytics = {
   streak_freeze(result, streak) { Analytics.goal('streak_freeze', { streak_freeze: { [result]: streak } }); },
   sticky_banner(result) { Analytics.goal('sticky_banner', { sticky_banner: result }); },
   review(result) { Analytics.goal('review', { review: result }); },
+  // 21.7: покупка — { purchase: { <id товара>: ok | failed | restored } } (restored — необработанная с прошлого запуска).
+  purchase(id, result) { Analytics.goal('purchase', { purchase: { [String(id)]: result } }); },
+  // 21.7 (сессия 39): окно магазина — { shop: open } (открыто из меню; сколько дошли до оплаты — цель purchase).
+  shop(action) { Analytics.goal('shop', { shop: action }); },
 };

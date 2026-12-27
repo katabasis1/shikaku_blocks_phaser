@@ -9,6 +9,7 @@ for fn in sorted(os.listdir(os.path.join(ROOT, 'src/i18n'))):
     s = open(os.path.join(ROOT, 'src/i18n', fn), encoding='utf-8').read()
     body = s[s.index('{'):s.rindex('}') + 1]
     for k, v in json.loads(body).items():
+        if isinstance(v, dict): v = ''.join(v.values())  # port_texts.js: {msgid: {язык: перевод}}
         for ch in k + v:
             chars.setdefault(ch, fn)
 bad = 0

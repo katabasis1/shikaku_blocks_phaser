@@ -1,0 +1,17 @@
+// Сессия 37: строки, которых нет в Godot (locale/*.po) — только порт. Ключ — русский msgid (как tr()), значение —
+// переводы по языкам; core/i18n.js вливает их в таблицы en/tr/es/pt/fr/de/it (переводы из .po важнее). Править здесь.
+// Формат — JSON от первой фигурной скобки до последней (его читает tools/check_glyphs.py); в комментариях скобок нет.
+export default {
+"Возьми сердце из запаса и продолжай с того же места": {"en": "Take a heart from your stock and continue where you left off", "tr": "Stoğundan bir can al, kaldığın yerden devam et", "es": "Toma un corazón de tu reserva y continúa donde lo dejaste", "pt": "Use um coração da sua reserva e continue de onde parou", "fr": "Prends un cœur dans ta réserve et reprends où tu en étais", "de": "Nimm ein Herz aus deinem Vorrat und mach genau hier weiter", "it": "Prendi un cuore dalla tua scorta e riprendi da dove eri"},
+"МАГАЗИН": {"en": "SHOP", "tr": "MAĞAZA", "es": "TIENDA", "pt": "LOJA", "fr": "BOUTIQUE", "de": "SHOP", "it": "NEGOZIO"},
+"БЕЗ РЕКЛАМЫ": {"en": "NO ADS", "tr": "REKLAMSIZ", "es": "SIN ANUNCIOS", "pt": "SEM ANÚNCIOS", "fr": "SANS PUB", "de": "OHNE WERBUNG", "it": "SENZA PUBBLICITÀ"},
+"Никакой рекламы между уровнями": {"en": "No more ads between levels", "tr": "Bölümler arasında reklam yok", "es": "Sin anuncios entre niveles", "pt": "Sem anúncios entre as fases", "fr": "Plus de pub entre les niveaux", "de": "Keine Werbung mehr zwischen den Levels", "it": "Niente pubblicità tra i livelli"},
+"+%d ПОДСКАЗОК": {"en": "+%d HINTS", "tr": "+%d İPUCU", "es": "+%d PISTAS", "pt": "+%d DICAS", "fr": "+%d INDICES", "de": "+%d TIPPS", "it": "+%d SUGGERIMENTI"},
+"Подсказки без рекламы": {"en": "Hints without ads", "tr": "Reklamsız ipuçları", "es": "Pistas sin anuncios", "pt": "Dicas sem anúncios", "fr": "Des indices sans pub", "de": "Tipps ohne Werbung", "it": "Suggerimenti senza pubblicità"},
+"+%d СЕРДЕЦ": {"en": "+%d HEARTS", "tr": "+%d CAN", "es": "+%d CORAZONES", "pt": "+%d CORAÇÕES", "fr": "+%d CŒURS", "de": "+%d HERZEN", "it": "+%d CUORI"},
+"Продолжай уровень без рекламы": {"en": "Keep playing a level without ads", "tr": "Bölüme reklamsız devam et", "es": "Sigue el nivel sin anuncios", "pt": "Continue a fase sem anúncios", "fr": "Continue le niveau sans pub", "de": "Spiel das Level ohne Werbung weiter", "it": "Continua il livello senza pubblicità"},
+"В запасе: %d": {"en": "You have: %d", "tr": "Sende: %d", "es": "Tienes: %d", "pt": "Você tem: %d", "fr": "Tu en as : %d", "de": "Du hast: %d", "it": "Ne hai: %d"},
+"КУПЛЕНО": {"en": "OWNED", "tr": "ALINDI", "es": "COMPRADO", "pt": "COMPRADO", "fr": "ACHETÉ", "de": "GEKAUFT", "it": "ACQUISTATO"},
+"Спасибо за покупку!": {"en": "Thanks for your purchase!", "tr": "Satın aldığın için teşekkürler!", "es": "¡Gracias por tu compra!", "pt": "Obrigado pela compra!", "fr": "Merci pour ton achat !", "de": "Danke für deinen Kauf!", "it": "Grazie per l’acquisto!"},
+"Покупка не прошла": {"en": "The purchase didn't go through", "tr": "Satın alma tamamlanmadı", "es": "La compra no se completó", "pt": "A compra não foi concluída", "fr": "L’achat n’a pas abouti", "de": "Der Kauf hat nicht geklappt", "it": "L’acquisto non è riuscito"}
+};

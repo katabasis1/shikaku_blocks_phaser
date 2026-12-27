@@ -1,5 +1,5 @@
 // Menu (scenes/menu/menu.gd) в настоящей сцене menu.tscn. Ожидания — selftest: _test_menu (колонна, подписи,
-// живая серия, раскладки, языки), шестерёнка + сброс (_test_settings, часть меню), _test_streak_freeze_menu
+// живая серия, раскладки, языки), «МАГАЗИН» (21.7, только порт: кнопка, колонна, окно), шестерёнка + сброс (_test_settings, часть меню), _test_streak_freeze_menu
 // («заморозка» серии: предложение, окно, реклама, полночь, отказ, языки), _test_first_launch (первый запуск).
 // Логотип подробно проверяет menu_logo.test.mjs; здесь — только поле 4×3 и место.
 import '../src/res_index.js';
@@ -28,6 +28,8 @@ import { Menu } from '../src/scenes/menu/menu.js';
 import { SettingsPanel } from '../src/scenes/ui/settings_panel.js';
 import { StreakPanel } from '../src/scenes/ui/streak_panel.js';
 import { HeartsPanel } from '../src/scenes/ui/hearts_panel.js';
+import { ShopPanel } from '../src/scenes/ui/shop_panel.js';
+import { Shop } from '../src/autoload/shop.js';
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return !!c; };
@@ -92,7 +94,8 @@ const logo = menu.logo;
 // Только графика: никаких надписей, кроме счёта.
 const texts = [];
 for (const l of menu.find_children('*', 'Label', true, false)) {
-  const inside = [menu.play_button, menu.daily_button, menu.levels_button, menu.lab_button, menu.settings_panel, menu.streak_panel, logo]
+  const inside = [menu.play_button, menu.daily_button, menu.levels_button, menu.lab_button, menu.shop_button, menu.shop_panel,
+    menu.settings_panel, menu.streak_panel, logo]
     .some((c) => c && c.is_ancestor_of(l));
   if (l !== menu.score_label && !inside) texts.push(`${l.name} «${l.text}»`);
 }
@@ -207,6 +210,98 @@ menu.size = new Vector2(720, 1280);
 menu.queue_free();
 await frames(1);
 GameState.reset_progress();
+
+// ---------- магазин (21.7, сессия 40; только порт) ----------
+// «МАГАЗИН» — только при Shop.is_open(); колонна без него — как в menu.tscn, с ним — поднята целиком (низ — COLUMN_BOTTOM);
+// каталог пришёл при открытом меню — кнопка проявляется; окно поверх меню и блокирует его; платежи отвалились — назад.
+{
+  const saved_shop = [Shop._bridge, Shop.ready, Shop.error, Shop.catalog, Shop.pending];
+  Shop._bridge = null; Shop.ready = false; Shop.error = ''; Shop.catalog = new Map(); Shop.pending = '';
+  const J = (v) => JSON.stringify(v);
+  const CATALOG = [{ id: 'no_ads', price: '99 YAN', value: '99', currency: 'YAN', currency_image: '' },
+    { id: 'hints_10', price: '49 YAN', value: '49', currency: 'YAN', currency_image: '' }];
+  check(J(Menu.column_layout(false, false)) === J({ play: 730, daily: 894, levels: 1024 })
+    && Menu.column_layout(false, true).lab === Menu.LAB_RECT.position.y, `колонна без магазина — как в menu.tscn: ${J(Menu.column_layout(false, true))}`);
+  for (const lab of [false, true]) {
+    const t = Menu.column_layout(true, lab);
+    const bottom = lab ? t.lab + Menu.LAB_RECT.size.y : t.shop + Menu.SHOP_RECT.size.y;
+    check(Math.abs(bottom - Menu.COLUMN_BOTTOM) < 1e-6 && t.daily - t.play === 164 && t.levels - t.daily === 130 && t.shop - t.levels === 130
+      && t.play >= 590 + 16 && (!lab || t.lab - t.shop === Menu.SHOP_RECT.size.y + 20), `колонна с магазином${lab ? ' и «ЛАБОРАТОРИЕЙ»' : ''}: ${J(t)}`);
+  }
+  GameState.reduce_motion = false;
+  GameState.complete_level(1, 3, 300);
+  menu = await new_menu();
+  const sb = menu.shop_button, panel = menu.shop_panel;
+  const col = () => [menu.play_button, menu.daily_button, menu.levels_button, sb, menu.lab_button].filter((b) => b && b.visible).map((b) => b.position.y);
+  const want = (shop) => Object.values(Menu.column_layout(shop, menu.lab_button !== null));
+  check(sb instanceof PillButton && sb.get_parent() === menu.content && sb.tone === Tone.LIGHT && sb.text === 'МАГАЗИН' && sb.caption.text === tr('МАГАЗИН')
+    && sb.get_theme_font_size('font_size') === Menu.SHOP_FONT && sb.size.equals(Menu.SHOP_RECT.size) && sb.position.x === Menu.SHOP_RECT.position.x
+    && panel instanceof ShopPanel && panel.get_parent() === menu && panel.get_index() > menu.content.get_index()
+    && panel.get_index() > menu.settings_panel.get_index() && !panel.visible, 'магазин: кнопка в колонне, окно поверх меню');
+  check(!sb.visible && J(col()) === J(want(false)), `платежей нет — «МАГАЗИНА» нет, колонна как в menu.tscn: ${col()}`);
+  const fake = fake_bridge();
+  Shop.attach(fake);
+  Shop.on_catalog([{ id: 'gold_100', price: '1 YAN' }]);
+  check(fake.other.includes('initPayments') && !sb.visible && J(col()) === J(want(false)), 'в каталоге нет наших товаров — кнопки нет');
+  Shop.on_catalog(CATALOG);
+  check(sb.visible && sb.modulate.a === 0 && J(col()) === J(want(true)), `каталог при открытом меню: кнопка проявляется, колонна поднята: ${col()} ${sb.modulate.a}`);
+  await run(Menu.SHOP_FADE + 0.05);
+  check(sb.modulate.a === 1, `«МАГАЗИН» проявился до конца: ${sb.modulate.a}`);
+  {
+    const b = [menu.logo, menu.play_button, menu.daily_button, menu.levels_button, sb, menu.lab_button].filter((c) => c);
+    let col_ok = true;
+    for (let i = 1; i < b.length; i++) col_ok = col_ok && b[i].position.y >= b[i - 1].position.y + b[i - 1].size.y + 16.0;
+    const last = b[b.length - 1];
+    check(col_ok && last.position.y + last.size.y <= Menu.COLUMN_BOTTOM + 1e-6, `колонна с магазином наложилась: ${b.map((c) => `${c.name} ${c.position.y}+${c.size.y}`)}`);
+  }
+  // Нажатие — окно; пока оно открыто, меню не действует.
+  sounds.length = 0; scenes.length = 0; Analytics.journal.length = 0;
+  sb.pressed.emit();
+  check(panel.visible && sounds.join() === Audio.CLICK && Analytics.count('shop') === 1 && Analytics.last('shop').params.shop === 'open'
+    && panel.rows.get('no_ads').row.visible && !panel.rows.get('hearts_5').row.visible, '«МАГАЗИН» открывает окно (цель shop: open)');
+  menu.play_button.pressed.emit(); menu.daily_button.pressed.emit(); menu.levels_button.pressed.emit(); menu.leaders_button.pressed.emit();
+  menu._unhandled_input(key(KEY_ENTER)); sb.pressed.emit();
+  check(scenes.length === 0 && Analytics.count('shop') === 1, `при открытом магазине меню сработало: ${scenes}`);
+  panel.done_button.pressed.emit();
+  menu._unhandled_input(key(KEY_ENTER));
+  check(!panel.visible && scenes.join() === Menu.GAME_SCENE, `«ГОТОВО» закрыло окно, Enter снова играет: ${scenes}`);
+  scenes.length = 0;
+  // Платежи отвалились при открытом окне: окно закрыто, кнопки нет, колонна вернулась.
+  sb.pressed.emit();
+  Shop.on_failed('UNAVAILABLE');
+  check(!panel.visible && !sb.visible && J(col()) === J(want(false)), `платежи отвалились: ${panel.visible} ${sb.visible} ${col()}`);
+  sb.pressed.emit(); menu._on_shop_pressed();
+  check(!panel.visible, 'скрытая кнопка окно не открывает');
+  // «Меньше движения» — без проявления; новое меню при открытом магазине — кнопка сразу.
+  GameState.reduce_motion = true;
+  Shop.on_catalog(CATALOG);
+  check(sb.visible && sb.modulate.a === 1 && J(col()) === J(want(true)), '«Меньше движения»: кнопка сразу');
+  GameState.reduce_motion = false;
+  const m2 = await new_menu();
+  check(m2.shop_button.visible && m2.shop_button.modulate.a === 1
+    && J([m2.play_button, m2.levels_button, m2.shop_button].map((b) => b.position.y)) === J([want(true)[0], want(true)[2], want(true)[3]]), 'новое меню при открытом магазине: кнопка на месте сразу');
+  m2.queue_free();
+  // Языки: «МАГАЗИН» переведена и влезает без ужатия.
+  {
+    const saved = TranslationServer.get_locale();
+    const font = sb.get_theme_font('font');
+    for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr', 'de', 'it']) {
+      TranslationServer.set_locale(loc);
+      await frames(1);
+      const t = sb.caption.text, bfs = sb.get_theme_font_size('font_size');
+      const lfs = PillButton.caption_size(font, t, bfs, true, sb.size);
+      const lw = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x + PillButton.outline_for(lfs, true);
+      check(t === tr('МАГАЗИН') && (loc === 'ru' || t !== 'МАГАЗИН') && lfs === bfs && lw <= sb.size.x - 2.0 * PillButton.FIT_PAD_K * sb.size.y,
+        `${loc}: «${t}» ${lw.toFixed(0)} px при ${lfs}`);
+    }
+    TranslationServer.set_locale(saved);
+    await frames(1);
+  }
+  menu.queue_free();
+  await frames(1);
+  [Shop._bridge, Shop.ready, Shop.error, Shop.catalog, Shop.pending] = saved_shop;
+  GameState.reset_progress();
+}
 
 // ---------- _test_streak_freeze_menu ----------
 {

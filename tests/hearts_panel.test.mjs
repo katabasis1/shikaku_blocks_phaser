@@ -29,7 +29,7 @@ Audio.play = (s) => { sounds.push(s); };
 const { Offer, After } = HeartsPanel;
 
 // Правила без окна.
-check(HeartsPanel.OFFER_KEYS.join() === 'AD,FREE,NO_AD,LIMIT' && HeartsPanel.AFTER_KEYS.join() === 'REVIVE,NOTE_CLOSED,FREE,NOTE_FAILED', 'имена Offer / After');
+check(HeartsPanel.OFFER_KEYS.join() === 'AD,FREE,NO_AD,LIMIT,STOCK' && HeartsPanel.AFTER_KEYS.join() === 'REVIVE,NOTE_CLOSED,FREE,NOTE_FAILED', 'имена Offer / After');
 const rules = [[true, true, 2, 2, true, true], [true, true, 1, 2, true, false], [false, true, 5, 2, true, false],
   [true, false, 5, 2, true, false], [true, true, 5, 2, false, false], [true, true, 1, 1, true, true],
   [true, true, 1, 0, true, true], [true, true, 0, 0, true, false]];
@@ -45,7 +45,7 @@ check(panel.ad_badge.texture && /ad\.png$/.test(panel.ad_badge.texture.resource_
 check(panel.home_button.theme_type_variation === 'CardLink' && /home\.png$/.test(panel.home_button.icon.resource_path), '«В меню» — CardLink с home.png');
 
 const is = (offer, note = '') => {
-  const cont = offer === Offer.AD || offer === Offer.FREE;
+  const cont = offer === Offer.AD || offer === Offer.FREE || offer === Offer.STOCK;
   return panel.visible && panel.offer === offer && panel.note === note && !panel.busy
     && panel.continue_button.visible === cont && !panel.continue_button.disabled
     && panel.ad_badge.visible === (offer === Offer.AD) && !panel.restart_button.disabled
@@ -56,7 +56,7 @@ const is = (offer, note = '') => {
 };
 const state = () => `окно ${panel.visible}, ${HeartsPanel.OFFER_KEYS[panel.offer]}, ждёт ${panel.busy}, «${panel.note}», «Продолжить» ${panel.continue_button.visible}, значок ${panel.ad_badge.visible}, тон «Заново» ${panel.restart_button.tone}`;
 
-for (const o of [Offer.AD, Offer.FREE, Offer.NO_AD, Offer.LIMIT]) {
+for (const o of [Offer.AD, Offer.FREE, Offer.NO_AD, Offer.LIMIT, Offer.STOCK]) { // STOCK — 21.7, сердце из запаса
   panel.open(o, 3);
   check(is(o) && panel.anim.current_animation === 'show' && panel.hearts_row.max_hearts === 3 && panel.hearts_row.left === 0
     && panel.hearts_row.visible && panel.hearts_row.custom_minimum_size.equals(HeartsBar.row_size(3)) && !panel.skip_button.visible,

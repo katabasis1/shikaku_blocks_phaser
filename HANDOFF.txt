@@ -1,7 +1,7 @@
-HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 27.12.2026, сессия 36.
+HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 27.12.2026, сессия 41.
 =======================================================================================================
 Это короткая инструкция. Что за проект и где какие файлы — README.txt. Что делать дальше — PLAN.txt.
-Ход работы по шагам (все сессии 0–36) — docs/log/PORT_JOURNAL.txt: новые записи — В КОНЕЦ ТОГО ФАЙЛА, не сюда.
+Ход работы по шагам (все сессии 0–41) — docs/log/PORT_JOURNAL.txt: новые записи — В КОНЕЦ ТОГО ФАЙЛА, не сюда.
 
 ПРАВИЛА ПОЛЬЗОВАТЕЛЯ (обязательны, нарушения уже стоили потерянной работы)
 1. Всё — сразу в Pod. Код, тесты, скрипты, картинки, видео, архивы пишутся прямо в /files/pod/phaser_port (и
@@ -22,7 +22,12 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
 
 ОКРУЖЕНИЕ ЗА 1 МИНУТУ (после пересоздания Компьютера /tmp пуст)
    bash /files/pod/phaser_port/tools/setup_env.sh          # vendor, Godot src, Chromium, /tmp/w;  --no-chrome — без Chromium
-   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 31 тест, все зелёные на 27.12
+   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 33 теста, все зелёные на 27.12 (сессия 41)
+
+НОВЫЙ ПУСТОЙ POD (так было в сессии 37: Pod пересоздан, прежний недоступен)
+   Поднять из GitHub + npm за ~2 мин: шапка tools/restore_pod.sh — какие 5 файлов загрузить в Pod по URL (сеть есть только
+   у инструмента загрузки, не в песочнице), потом одна команда. Чего в GitHub нет (релизные zip, прежние патчи, скриншоты и
+   видео promo/shots, promo/video) — пересобирается командами ниже.
 
 ЧАСТЫЕ ОПЕРАЦИИ (из /tmp/w после sync_to_tmp.sh)
 - Сборка для Яндекса:  bun tools/build.mjs  -> dist/ ;  проверка запуска:  node tools/smoke_boot.mjs dist
@@ -31,6 +36,9 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
   python3 -c "import shutil;shutil.make_archive('/files/pod/release/shikaku_blocks_phaser_ГГГГ-ММ-ДД_что','zip','dist')"
 - Патч для GitHub (Pod против снимка main в source/shikaku_blocks_phaser-main_*.zip; проверяет git apply --check):
   bash /files/pod/phaser_port/tools/make_patch.sh /files/pod/phaser_port /files/pod/patches/<имя>.patch
+- Оплата в браузере на поддельном SDK (tools/fake_ysdk.js; клики мышью, отладочная и релизная сборки, ~70 с):
+  OUT_DIR=dist_dbg bun tools/build.mjs --debug && bun tools/build.mjs && node tools/pay_e2e.mjs [--shots ПАПКА]
+  (REL=папка — проверить распакованный релизный архив; 49 проверок, все зелёные на 27.12)
 - Снимки интерфейса глазами:  ENTRY=tools/promo/entry.js OUT_DIR=dist_promo bun tools/build.mjs --debug
   node tools/ui_shot.mjs --lang ru,de --fmt phone,desktop [--mode pause] --out /files/pod/phaser_port/qa/<тема>
 - Промо-скриншоты: (сборка dist_promo, как выше)
@@ -40,12 +48,14 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
 - Тексты страницы в консоли:  python3 tools/promo/store_texts.py --txt de,it   (см. promo/README.txt)
 - Версия: VERSION в src/autoload/analytics.js + раздел сверху CHANGELOG.txt (правила — в его шапке).
 
-СОСТОЯНИЕ НА 27.12.2026 (сессия 36)
+СОСТОЯНИЕ НА 27.12.2026 (сессия 41)
 - Порт закончен; 8 языков; ручной выбор языка в настройках и паузе; промо de/it (тексты, 16 скриншотов, 4 ролика).
-- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-27_language_picker.zip.
-- Последний патч для GitHub (накопительный: de/it + выбор языка + документация):
-  /files/pod/patches/de_it_language_picker_docs_vs_github_main_2026-12-27.patch. Код игры в сессии 36 не менялся —
-  архив для консоли прежний.
+- 21.7 покупки: код, окно магазина и тесты готовы (сессии 37–41); осталось у пользователя — товары no_ads, hints_10,
+  hearts_5 в консоли, цели purchase и shop в Метрике, проверка в черновике (PLAN 2.1).
+- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-27_purchases.zip (сессия 41).
+- Последний патч для GitHub (накопительный против main d4ee817: покупки, язык в game_ready, документация, удаление
+  дублей PORT_PLAN/RUNTIME/PERF_IOS в корне): /files/pod/patches/purchases_vs_github_main_d4ee817_2026-12-27.patch.
+  Прежние архивы и патчи (language_picker, de_it_…) были в старом Pod и пропали — они уже не нужны.
 - GitHub (katabasis1/shikaku_blocks_phaser) ОТСТАЁТ от Pod, пока пользователь не применит патч. Источник правды — Pod.
 - Godot-версия не поддерживается: docs/GODOT_LEGACY.txt.
 

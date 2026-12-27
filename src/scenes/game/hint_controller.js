@@ -42,8 +42,14 @@ export class HintController extends Node {
   // Сколько бесплатных подсказок осталось на уровне (счётчик на кнопке, 13.2b).
   free_left() { return Math.max(0, YSDK.free_hints_per_level() - this.used); }
 
-  // Следующая подсказка — только после рекламы (значок на кнопке).
-  needs_ad() { return YSDK.is_rewarded_available() && this.used >= YSDK.free_hints_per_level(); }
+  // Следующая подсказка — только после рекламы (значок на кнопке): бесплатные кончились, купленного запаса нет.
+  needs_ad() { return YSDK.is_rewarded_available() && this.used >= YSDK.free_hints_per_level() && GameState.stock_left('hints') === 0; }
+
+  // 21.7: следующая подсказка — из купленного запаса (бесплатные кончились; вне Яндекса подсказки и так бесплатные).
+  uses_stock() { return YSDK.is_rewarded_available() && this.used >= YSDK.free_hints_per_level() && GameState.stock_left('hints') > 0; }
+
+  // Число на кнопке: бесплатные уровня, когда кончились — купленный запас (0 — счётчика нет).
+  counter_value() { const free = this.free_left(); return free > 0 ? free : this.uses_stock() ? GameState.stock_left('hints') : 0; }
 
   // Нажатие «Подсказки» сейчас сработает: уровень идёт и сердца не кончились (Game.can_play), не пауза, блок не
   // в руке, реклама не ждёт ответа. Эффекты ввод не держат (14.8c).
@@ -62,11 +68,11 @@ export class HintController extends Node {
       YSDK.show_rewarded((rewarded) => this._on_ad_finished(rewarded, session));
       return;
     }
-    this.give();
+    this.give(this.uses_stock() ? 'stock' : false);
   }
 
-  // Подсказка без проверки рекламы: поставить верный блок. paid — после рекламы за награду (Метрика, 16.1: цель
-  // hint — "ad" или "free").
+  // Подсказка без проверки рекламы: поставить верный блок. paid — true после рекламы за награду, 'stock' — из
+  // купленного запаса (единица списывается, только когда блок поставлен — _use); Метрика, 16.1: цель hint.
   give(paid = false) {
     const g = this._game;
     if (g.drag.is_busy()) return;
@@ -114,6 +120,7 @@ export class HintController extends Node {
 
   _use() {
     this.used += 1;
+    if (this._paid === 'stock') GameState.spend_stock('hints');
     if (this._game.save_attempt) this._game.save_attempt(); // сессия 25: подсказки уровня живут до победы
     Analytics.run_hint(this._paid);
     GameState.hint_used.emit(this._game.level);

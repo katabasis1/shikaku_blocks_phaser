@@ -7,6 +7,7 @@ import { GameState } from './game_state.js';
 import { Analytics } from './analytics.js';
 import { LeaderboardData } from '../scripts/leaderboard_data.js';
 import { installGlue } from './ysdk_glue.js';
+import { Shop } from './shop.js';
 import { clampi } from '../core/geom.js';
 
 const D = {
@@ -52,7 +53,7 @@ export const YSDK = {
   _revive_max: D.revive_max, _revive_free_on_fail: D.revive_free_on_fail !== 0, _skip_level: D.skip_level !== 0,
   _skip_after_outs: D.skip_after_outs, _streak_freeze: D.streak_freeze !== 0, _streak_freeze_min: D.streak_freeze_min,
   _sticky_banner: D.sticky_banner !== 0, _sticky_banner_after_ms: D.sticky_banner_after_ms,
-  device_type: '', _banner_requested: false, banner_result: '', flags_ready: false, flags_from: '',
+  device_type: '', sdk_lang: '', _banner_requested: false, banner_result: '', flags_ready: false, flags_from: '',
   _review_requested_this_session: false, _auto_review_tried: false, _review_after_auth: false, _can_review: false,
   review_stub: OS.is_debug_build(),
   _ad_kind: '', _ad_callback: null, _ad_opened: false, _ad_rewarded: false, _ad_requested_ms: 0, last_ad_result: '',
@@ -88,6 +89,7 @@ export const YSDK = {
   gameplay_stop() { YSDK._gameplay_wanted = false; YSDK._sync_gameplay(); YSDK._maybe_show_banner(); },
   banner_wait_reason() {
     const Y = YSDK;
+    if (GameState.no_ads) return 'no_ads'; // 21.7
     if (!Y._sticky_banner) return 'flag';
     if (!Y.is_available) return 'sdk';
     if (Y.device_type !== 'desktop') return 'device';
@@ -116,6 +118,7 @@ export const YSDK = {
   },
   interstitial_wait_reason() {
     const Y = YSDK;
+    if (GameState.no_ads) return 'no_ads'; // 21.7: куплено «Без рекламы»
     if (GameState.level < Y.interstitial_from_level) return 'level';
     if (Y.session_play_ms() < Y.interstitial_first_after_ms) return 'play_time';
     const now = Time.get_ticks_msec();
@@ -180,11 +183,12 @@ export const YSDK = {
       case 'init': {
         Y.is_available = true;
         Y.sdk_pending = false;
-        if (isDict(data)) { const lang = str(data.lang ?? ''); if (lang !== '') GameState.set_language(lang); }
+        if (isDict(data)) { const lang = str(data.lang ?? ''); Y.sdk_lang = lang; if (lang !== '') GameState.set_language(lang); }
         Y.device_type = Y.device_of(data);
         if (Y._loading_ready_wanted) Y.loading_ready();
         Y._sync_gameplay();
         Y._bridge.loadFlags(JSON.stringify(Y.flag_defaults()));
+        Shop.attach(Y._bridge); // 21.7: платежи — каталог и покупки игрока
         Y.initialized.emit();
         break;
       }
@@ -216,7 +220,12 @@ export const YSDK = {
         Y._apply_flags({});
         Y._settle_flags('error');
         break;
-      case 'auth': Y._apply_auth(data); break;
+      case 'auth': Y._apply_auth(data); Shop.refresh_purchases(); break;
+      case 'catalog': Shop.on_catalog(data); break;
+      case 'pay_failed': Shop.on_failed(data); break;
+      case 'purchases': Shop.on_purchases(data); break;
+      case 'purchases_failed': break; // без входа в аккаунт покупок не получить — магазин работает
+      case 'purchase': Shop.on_purchase(data); break;
       case 'lb': Y._on_leaderboard(data); break;
       case 'score_set': {
         const sd = isDict(data) ? data : { name: str(data) };

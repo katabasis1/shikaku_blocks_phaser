@@ -19,13 +19,14 @@ import sd_scenes_ui_background from './scenes_data/scenes_ui_background.js';
 import sd_scenes_ui_floating_text from './scenes_data/scenes_ui_floating_text.js';
 import sd_scenes_ui_hearts_panel from './scenes_data/scenes_ui_hearts_panel.js';
 import sd_scenes_ui_settings_panel from './scenes_data/scenes_ui_settings_panel.js';
+import sd_scenes_ui_shop_panel from './scenes_data/scenes_ui_shop_panel.js';
 import sd_scenes_ui_streak_panel from './scenes_data/scenes_ui_streak_panel.js';
 import sd_scenes_ui_tutorial_hand from './scenes_data/scenes_ui_tutorial_hand.js';
 import sd_scenes_ui_win_panel from './scenes_data/scenes_ui_win_panel.js';
 import sd_theme_juice from './scenes_data/theme_juice.js';
 import sd_theme_main_theme from './scenes_data/theme_main_theme.js';
 
-export const SCENE_DATA = [sd_autoload_audio, sd_default_bus_layout, sd_scenes_game_block, sd_scenes_game_board, sd_scenes_game_cell, sd_scenes_game_game, sd_scenes_game_line_flash, sd_scenes_game_win_wave, sd_scenes_lab_lab, sd_scenes_leaders_leaders, sd_scenes_map_level_map, sd_scenes_menu_menu, sd_scenes_ui_background, sd_scenes_ui_floating_text, sd_scenes_ui_hearts_panel, sd_scenes_ui_settings_panel, sd_scenes_ui_streak_panel, sd_scenes_ui_tutorial_hand, sd_scenes_ui_win_panel, sd_theme_juice, sd_theme_main_theme];
+export const SCENE_DATA = [sd_autoload_audio, sd_default_bus_layout, sd_scenes_game_block, sd_scenes_game_board, sd_scenes_game_cell, sd_scenes_game_game, sd_scenes_game_line_flash, sd_scenes_game_win_wave, sd_scenes_lab_lab, sd_scenes_leaders_leaders, sd_scenes_map_level_map, sd_scenes_menu_menu, sd_scenes_ui_background, sd_scenes_ui_floating_text, sd_scenes_ui_hearts_panel, sd_scenes_ui_settings_panel, sd_scenes_ui_shop_panel, sd_scenes_ui_streak_panel, sd_scenes_ui_tutorial_hand, sd_scenes_ui_win_panel, sd_theme_juice, sd_theme_main_theme];
 for (const d of SCENE_DATA) register_scene_data(d);
 SceneTree._loader = load;
 for (const n of ["background", "block", "board", "card", "check", "ghost", "line_wave", "nest", "pill", "shelf", "soft_shadow", "tex_shadow", "transition", "win_rays", "win_wave"]) register_res(`res://shaders/${n}.gdshader`, () => new Shader(SHADERS[n], `res://shaders/${n}.gdshader`));

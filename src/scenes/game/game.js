@@ -380,7 +380,8 @@ export class Game extends Control {
     this.hearts_bar.show_hearts(this.hearts.left, this.hearts.max_hearts);
     this.hint_button.disabled = this.finished || this.hearts.is_out();
     // Значок на подсказке (13.2b): счётчик бесплатных, когда кончились — «реклама», без рекламы — ничего.
-    const free = this.hints.free_left();
+    // 21.7: когда бесплатные кончились, число — купленный запас подсказок.
+    const free = this.hints.counter_value();
     this.hint_counter.visible = !this.finished && free > 0;
     this.hint_count.text = String(free);
     this.hint_ad_badge.visible = !this.finished && free === 0 && this.hints.needs_ad();
@@ -635,8 +636,11 @@ export class Game extends Control {
 
   // Что предложить в окне (HeartsPanel.offer_for).
   hearts_offer() {
-    return HeartsPanel.offer_for(this.hearts.can_revive(YSDK.revive_max()), YSDK.is_rewarded_available(),
+    const o = HeartsPanel.offer_for(this.hearts.can_revive(YSDK.revive_max()), YSDK.is_rewarded_available(),
       this.hearts.can_continue_free(YSDK.revive_free_on_fail()));
+    // 21.7: вместо рекламы (или когда её нет) — сердце из купленного запаса; бесплатное остаётся бесплатным.
+    if ((o === HeartsPanel.Offer.AD || o === HeartsPanel.Offer.NO_AD) && GameState.stock_left('revives') > 0) return HeartsPanel.Offer.STOCK;
+    return o;
   }
 
   // «Пропустить уровень» в окне (21.3, HeartsPanel.skip_offered).
@@ -656,6 +660,8 @@ export class Game extends Control {
       YSDK.show_rewarded((rewarded) => this._on_revive_ad(rewarded, s));
     } else if (this.hearts_panel.offer === HeartsPanel.Offer.FREE) {
       this._revive_from_panel(true);
+    } else if (this.hearts_panel.offer === HeartsPanel.Offer.STOCK) {
+      this._revive_from_panel(false, 'stock');
     }
   }
 
@@ -713,8 +719,8 @@ export class Game extends Control {
   }
 
   // Возрождение из окна: +1 сердце, окно закрывается. Не вышло — окно с новым предложением.
-  _revive_from_panel(free) {
-    if (!this.revive(free)) {
+  _revive_from_panel(free, how = '') {
+    if (!this.revive(free, how)) {
       this.hearts_panel.set_offer(this.hearts_offer());
       return;
     }
@@ -723,10 +729,13 @@ export class Game extends Control {
   }
 
   // Возрождение: +1 сердце, поле как есть; звёзд за уровень — 1. Метрика — revive (rewarded / free, 20.1e).
-  revive(free = false) {
+  // how = 'stock' (21.7) — сердце из купленного запаса: единица списывается только при удачном возрождении.
+  revive(free = false, how = '') {
+    if (how === 'stock' && GameState.stock_left('revives') <= 0) return false;
     if (this.finished || !this.hearts.try_revive(YSDK.revive_max(), free, YSDK.revive_free_on_fail())) return false;
+    if (how === 'stock') GameState.spend_stock('revives');
     this.save_attempt();
-    Analytics.run_revive(free ? 'free' : 'rewarded');
+    Analytics.run_revive(how !== '' ? how : free ? 'free' : 'rewarded');
     this.toast.dismiss();
     this.update_hud();
     this.hearts_bar.pop();

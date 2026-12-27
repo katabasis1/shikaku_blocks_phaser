@@ -22,7 +22,8 @@ import { HeartsBar } from '../game/hearts_bar.js';
 const TEXTURE_FILTER_LINEAR_WITH_MIPMAPS = 4;
 // Что предложить: AD — за рекламу; FREE — рекламы нет, бесплатное ещё можно; NO_AD — ни рекламы, ни бесплатного;
 // LIMIT — возрождения исчерпаны (только «Заново»).
-const Offer = { AD: 0, FREE: 1, NO_AD: 2, LIMIT: 3 };
+// STOCK (21.7) — сердце из купленного запаса (выбирает Game.hearts_offer вместо AD / NO_AD, модель offer_for не меняется).
+const Offer = { AD: 0, FREE: 1, NO_AD: 2, LIMIT: 3, STOCK: 4 };
 // После рекламы за сердце: REVIVE — награда пришла; NOTE_CLOSED — закрыл раньше; FREE — не показалась, бесплатное
 // ещё можно; NOTE_FAILED — не показалась, бесплатное уже брали.
 const After = { REVIVE: 0, NOTE_CLOSED: 1, FREE: 2, NOTE_FAILED: 3 };
@@ -108,6 +109,7 @@ export class HeartsPanel extends Control {
     switch (o) {
       case Offer.AD: return 'Посмотри рекламу и продолжи с того же места'; // msgid
       case Offer.FREE: return 'Держи ещё одно сердце и продолжай с того же места'; // msgid
+      case Offer.STOCK: return 'Возьми сердце из запаса и продолжай с того же места'; // msgid
       case Offer.NO_AD: return 'Реклама сейчас недоступна. Начни заново — с полными сердцами'; // msgid
     }
     return 'Продолжений на этом уровне больше нет. Начни заново — с полными сердцами'; // msgid
@@ -136,7 +138,7 @@ export class HeartsPanel extends Control {
   set_skip(on) { this.skip = !!on; this._sync(); }
   set_note(msgid) { this.note = msgid; this._sync(); }
   set_busy(on) { this.busy = !!on; this._sync(); }
-  can_continue() { return this.offer === Offer.AD || this.offer === Offer.FREE; }
+  can_continue() { return this.offer === Offer.AD || this.offer === Offer.FREE || this.offer === Offer.STOCK; }
 
   _sync() {
     const cont = this.can_continue();
