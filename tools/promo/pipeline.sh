@@ -2,8 +2,8 @@
 # Конвейер роликов (сессия 28): каждый ролик снимается и СРАЗУ собирается в mp4 прямо в Pod, кадры удаляются.
 # Если песочницу пересоздадут, пропадёт максимум один недоснятый ролик; готовые уже лежат в Pod.
 # Готовые mp4 (есть в /files/pod/phaser_port/promo/video/) пропускаются — можно просто запустить заново.
-# Нужны: /tmp/src (исходник Godot), /tmp/vendor, /tmp/chrome (см. HANDOFF шаг 1 и сессию 26/1), сборка dist_promo.
-# Запуск (из /tmp/work/phaser_port):
+# Нужны: /tmp/src (исходник Godot), /tmp/vendor, /tmp/chrome (всё ставит tools/setup_env.sh), сборка dist_promo.
+# Запуск (из /tmp/w — копия для запуска, tools/sync_to_tmp.sh):
 #   setsid nohup bash tools/promo/pipeline.sh horizontal_pt horizontal_fr vertical_es vertical_pt vertical_fr \
 #     > /tmp/promo_video/pipeline.log 2>&1 < /dev/null &
 # Лог дублируется в /files/pod/phaser_port/promo/video/meta/pipeline.log.

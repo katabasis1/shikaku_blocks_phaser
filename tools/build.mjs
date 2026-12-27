@@ -1,7 +1,7 @@
 // Сборка game.js: Bun.build (минификация, iife) из src/main.js + Phaser 4.2.1 из исходников (только WebGL, без
 // Canvas-рендера, звука Phaser, отладки, FB Instant, Camera3D). Затем копия public/ -> dist/.
 // Запуск (из корня порта): bun tools/build.mjs [--debug]   Переменная PHASER_DIR — распакованный пакет phaser
-// (по умолчанию /tmp/vendor/node_modules/phaser; распаковка — см. HANDOFF.txt, шаг 1).
+// (по умолчанию /tmp/vendor/node_modules/phaser; распаковка — tools/setup_env.sh).
 import { $ } from 'bun';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ const plugin = { name: 'shikaku', setup(b) {
   b.onLoad({ filter: /phaser\/src\/.*\.js$/ }, async (a) => ({ contents: (await Bun.file(a.path).text()).replace(re, (m, k) => flags[k]), loader: 'js' }));
 }};
 
-if (!fs.existsSync(path.join(PHASER, 'src'))) { console.error('нет Phaser в ' + PHASER + ' (см. HANDOFF.txt)'); process.exit(1); }
+if (!fs.existsSync(path.join(PHASER, 'src'))) { console.error('нет Phaser в ' + PHASER + ' (bash tools/setup_env.sh)'); process.exit(1); }
 await $`python3 ${path.join(ROOT, 'tools/gen_res_index.py')}`.quiet();
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync(path.join(ROOT, 'public'), OUT, { recursive: true });

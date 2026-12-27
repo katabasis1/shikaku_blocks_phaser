@@ -1,0 +1,58 @@
+ПЛАН ПЕРЕНОСА Godot -> Phaser 4 (карта файлов и статусы)
+=========================================================
+АРХИВ: перенос закончен (27.12.2026). Дальнейший план — PLAN.txt в корне. Здесь — карта «файл Godot -> файл порта»
+и соглашения кода (они в силе).
+Статусы: [ ] не начато, [~] в работе/частично, [x] перенесено (сверено с Godot), [-] не переносится (причина).
+Соглашения кода (phaser_port/src):
+- Обычный JS (ES-модули), без TypeScript; собирает Bun (tools/build.mjs). Структура папок = как в Godot:
+  src/autoload, src/scripts, src/scenes/<game|map|menu|leaders|lab|ui>, src/shaders. Имя файла = имя .gd/.gdshader.
+- Имена классов/констант/методов — как в Godot (snake_case методов сохраняем, чтобы сверять построчно).
+- Vector2i -> {x,y}; Rect2i -> {x,y,w,h} (хелперы в src/core/geom.js); ключи-словари Vector2i -> строка "x,y"
+  (Map сохраняет порядок вставки, как Dictionary Godot — это важно для детерминизма решателя/генератора).
+- 64-битные int GDScript: маски клеток (до 62 клеток) — пара 32-битных (lo/hi) или BigInt; хеши/ГСЧ — Math.imul/BigInt
+  там, где GDScript переполняет 2^53 (см. комментарии в коде).
+- Сохранение: localStorage + Яндекс player data (как в game_state.gd/ysdk.gd), формат ключей — тот же, что в Godot.
+- Тексты: translations/*.po -> src/i18n/*.json (ключ = msgid русского текста, как в Godot tr()).
+
+ФАЗЫ
+ 0. Инфраструктура: сборка Phaser из исходников, конвертер ассетов, оболочка index.html (Яндекс SDK, загрузчик).
+ 1. Чистая логика (без отрисовки) + сверка с tests/expected_levels.txt и tests/hearts_expected.txt.
+ 2. Платформа: main.js, масштабирование (720x1280, expand), Transition, Audio, YSDK, Analytics, Quality.
+ 3. Отрисовка: шейдеры .gdshader -> GLSL ES 1.0 (Phaser 4 Shader / запекание в текстуры), UI-кит (кнопки, плашки,
+    карточки, тени, текст с Nunito), тема main_theme.tres.
+ 4. Сцены: game (поле, блоки, лоток, перетаскивание, подсказки, juice, обучение, победа), ui, menu, map, leaders, lab.
+ 5. Самопроверка, замер веса/скорости, архив для Яндекс Игр.
+
+КАРТА ФАЙЛОВ (Godot -> phaser_port/src)
+ Фаза 0
+ [x] движок Phaser 4.2.1 из src            -> tools/build.mjs (на основе tools/phaser_build_probe.mjs)
+ [x] assets/*                              -> tools/build_assets.py -> public/assets/
+ [x] web/shell.html                        -> public/index.html
+ Фаза 1 — scripts/
+ [x] palette.gd            [x] level_pack_data.gd   [x] level_pack.gd      [x] shikaku_solver.gd
+ [x] level_generator.gd    [x] chapters.gd          [x] hearts.gd          [x] daily_challenge.gd
+ [x] tutorial.gd           [x] lab_levels_data.gd   [x] lab_levels.gd      [x] leaderboard_data.gd
+ [x] juice_config.gd       [x] game_layout.gd       [x] desktop.gd
+ Фаза 2 — autoload/
+ [x] game_state.gd  [x] audio.gd(+tscn)  [x] transition.gd  [x] ysdk.gd  [x] analytics.gd  [x] quality.gd
+ [x] scripts/quality_governor.gd  [x] scripts/fps_meter.gd   (все подключены в main.js)
+ Фаза 3 — shaders/ и UI-кит scripts/
+ [x] sdf.gdshaderinc [x] block [x] board [x] card [x] pill [x] shelf [x] nest [x] check [x] ghost [x] background
+ [x] line_wave [x] win_wave [x] win_rays [x] soft_shadow [x] tex_shadow [x] transition  (АВТОГЕН tools/gdshader2js.py, glslang OK)
+ [x] candy_button.gd [x] pill_button.gd [x] pill_label.gd [x] candy_card.gd [x] soft_shadow.gd [x] tex_shadow.gd
+ [x] fx.gd [x] confetti.gd [x] themes/main_theme.tres
+ Фаза 4 — scenes/
+ game: [x] game [x] board [x] cell [x] cell_mark [x] block [x] tray [x] drag_controller [x] hint_controller
+       [x] hint_spark [x] hud_header [x] hearts_bar [x] juice [x] line_flash [x] tutorial_coach [x] win_backdrop
+       [x] win_wave [x] chapter_card
+ ui:   [x] background [x] floating_text [x] hearts_panel [x] settings_panel [x] streak_panel [x] toast
+       [x] tutorial_hand [x] win_panel
+ menu: [x] menu [x] menu_logo [x] logo_sparkles      map: [x] level_map [x] map_path
+ leaders: [x] leaders [x] leader_rows                lab: [x] lab [x] lab_row
+ Фаза 5
+ [x] запуск в браузере: Core Plugins missing + цикл BatchHandler (сессия 19), tools/smoke_boot.mjs
+ [x] иконки без потерь + mipmap по texture_filter (сессия 20)
+ [x] сократить тексты: 22 фразы убраны (сессия 21, tools/removed_texts.txt)
+ [x] проверка в браузере глазами (рендер WebGL, ввод пальцем/колесом) — headless Chromium, снимки и промо-видео (27.12)
+ [x] tests/selftest.gd -> node-тесты tests/*.test.mjs (31 шт., зелёные 27.12)   [x] сборка zip для Яндекса (release/)
+ [-] tools/*.py (генераторы контента/звука/музыки — их результат уже в ассетах и данных)

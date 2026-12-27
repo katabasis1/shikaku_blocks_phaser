@@ -1,5 +1,5 @@
 // Мини-клиент Chrome DevTools Protocol для промо-съёмки в песочнице (сессия 26): запускает headless Chromium 92
-// (SwiftShader WebGL2, распаковка — HANDOFF.txt, сессия 26 шаг 1) и даёт send/evaluate/screenshot.
+// (SwiftShader WebGL2, распаковка — tools/setup_env.sh) и даёт send/evaluate/screenshot.
 // Node 24: глобальный WebSocket и fetch, без npm-пакетов.
 import { spawn } from 'node:child_process';
 

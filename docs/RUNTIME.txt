@@ -1,0 +1,33 @@
+АРХИТЕКТУРА ПОРТА СЦЕН (сессия 3, 25.12) — читать перед правкой src/gd/ и сцен
+=============================================================================
+Решение: сцены Godot (.tscn + .gd, ~10 тыс. строк) переносятся почти построчно на МИНИ-РАНТАЙМ «как Godot»
+(src/gd/), а Phaser 4 служит только движком отрисовки/загрузки/ввода. Так порт «один в один» и быстрее всего.
+
+src/gd/math.js    — Vector2 (изменяемый, операции .add/.sub/.mul/.div возвращают новый), Rect2, Transform2D,
+                    функции @GlobalScope (clamp, lerp, smoothstep, ease, fposmod, randf_range…).
+src/gd/tween.js   — Tween Godot 4 один в один (шаги/parallel/chain/loops, PropertyTweener с from/as_relative/delay,
+                    Method/Callback/Interval, уравнения easing_equations.h). tween_property(obj, "position:x", …),
+                    "shader_parameter/имя" — через material.set_shader_parameter.
+src/gd/node.js    — Node (дерево, _enter_tree/_ready/_exit_tree, внутренние дети FRONT/BACK, get_node c "%Имя",
+                    группы, meta, queue_free в конце кадра, process_mode+пауза), SceneTree (кадр: process_frame ->
+                    _process -> Tree.tick (таймеры/автозагрузки) -> твины -> call_deferred -> free), CanvasItem
+                    (visible/modulate/self_modulate/z_index/show_behind_parent/material; draw_* пишут команды),
+                    Node2D, CanvasLayer, Timer.
+src/gd/control.js — Control (якоря+offsets как в control.cpp, min size, grow, size flags, pivot, scale, rotation),
+                    контейнеры (Box/VBox/HBox/Margin/Panel/PanelContainer/Center/Scroll), Label, Button,
+                    TextureRect, ColorRect, Panel.
+src/gd/render.js  — каждый кадр обходит дерево, считает глобальные матрицы/modulate, превращает команды
+                    рисования в объекты Phaser (Image/Shader/Graphics/текст на CanvasTexture), плоский список
+                    отображения в порядке Godot (z_index, show_behind_parent).
+src/gd/text.js    — свой рендер текста (canvas 2D): порядок Godot тень -> обводка -> заливка, метрики Nunito
+                    (ascent 1.011 em, descent 0.353 em), перенос слов как Godot, межстрочный line_spacing.
+src/gd/input.js   — ввод: события Phaser pointer -> InputEventMouseButton/Motion/ScreenTouch/Drag, _input ->
+                    GUI (верхний Control под курсором, mouse_filter STOP/PASS/IGNORE, захват при нажатии) ->
+                    _unhandled_input.
+src/gd/scene.js   — PackedScene: instantiate() из данных, которые генерирует tools/tscn2js.py из .tscn
+                    (ext/sub ресурсы, узлы, инстансы, сигналы [connection]).
+Сигналы: core/signal.js — connect(fn, ctx): ctx = узел-получатель; когда узел освобождён, связь снимается сама.
+`await sig` в GDScript -> `await sig.wait()`; `await get_tree().create_timer(t).timeout` -> `await SceneTree.wait(t)`.
+Конструктор JS = _init. Свойства из .tscn применяются после конструктора (сеттеры срабатывают).
+НЕЛЬЗЯ объявлять в подклассе поле с именем свойства базового класса (size, position, text…): поле JS
+перекроет аксессор. В сеттерах скриптов — как в GDScript.

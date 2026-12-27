@@ -1,0 +1,71 @@
+GODOT-ВЕРСИЯ: ЧТО ЕЩЁ В СИЛЕ (обновлено 27.12.2026, сессия 36)
+==============================================================
+Godot-версия (github.com/katabasis1/shikaku_blocks) БОЛЬШЕ НЕ ПОДДЕРЖИВАЕТСЯ (решение пользователя 27.12.2026).
+Единственная живая версия игры — Phaser (этот каталог, phaser_port/). В Godot ничего не правим и не коммитим.
+
+Где лежит Godot:
+- Полный снимок ветки main (21.12.2026): Pod source/shikaku_blocks-main.zip (27 МБ). Распаковывает tools/setup_env.sh
+  в /tmp/src/shikaku_blocks-main.
+- Нужные документы — копиями в docs/godot/*.txt (шапка «архив, только чтение»; .txt, а не .md, чтобы редактор Dust
+  не превращал их в документы). Картинки (style_frames/, shader_refs/, layout/, icons/) — только в zip.
+
+1. ЧТО БРАТЬ ИЗ GODOT И ДЛЯ ЧЕГО
+--------------------------------
+Документ (docs/godot/…)     | Статус для Phaser                | Что там полезного
+----------------------------+----------------------------------+--------------------------------------------------
+PLAN.txt                    | открытые пункты ПЕРЕНЕСЕНЫ        | Подробные описания этапов 16–22 (что, зачем, как).
+                            | в PLAN.txt (номера те же)         | Номер «22.6» в PLAN.txt = раздел «Этап 22» здесь.
+PROGRESS.txt                | закрыт; открытое — в PLAN.txt     | Чек-листы 16.4, 21.2–21.8 (что проверять руками в
+                            |                                  | черновике Яндекса), правила и решения пользователя.
+README.txt                  | В СИЛЕ как описание поведения     | Геймплей, сердца, задача дня, карта, главы, лидеры,
+                            | (порт сделан «один в один»,       | «Лаборатория», музыка, флаги getFlags, цели Метрики
+                            | имена файлов совпадают — см.      | («Аналитика»), стики-баннер, «Флаги и эксперименты».
+                            | docs/PORT_PLAN.txt)               | УСТАРЕЛО: «Структура» (пути .gd -> см. PORT_PLAN),
+                            |                                  | «Локализация» (make_po), «Проверка без Godot»,
+                            |                                  | «Самопроверка в Godot», «Экспорт» -> см. ниже, п. 3.
+STYLE.txt                   | В СИЛЕ                           | Палитра, шрифт, размеры, окна, движение, раскладки,
+                            |                                  | звук, сердца. Любой новый экран — по нему.
+MODERATION.txt              | В СИЛЕ                           | Требования Яндекс Игр; раздел 2 «Проверить в
+                            |                                  | черновике» — делать на Phaser-сборке (PLAN.txt 2.2).
+DESKTOP.txt                 | В СИЛЕ                           | Раскладка для компьютера; раздел 5 — чек-лист.
+PROMO.txt                   | В СИЛЕ для ru/en/tr и «Общего»    | Тексты страницы ru/en/tr, ключевые слова, теги,
+                            | (но: «Отмены» в игре нет — тексты | комментарий разработчика, «Настройки черновика»,
+                            | брать из tools/promo/store_texts) | какие картинки в какое поле консоли.
+HANDOFF_2026-10-12.txt      | ПРОВЕРИТЬ на Phaser               | Обрезка на десктопе, звук в фоне, iPhone 7 —
+                            |                                  | замечания из черновика Godot (PLAN.txt 2.2).
+checklists_15-19.txt        | ПРОВЕРИТЬ на Phaser               | Чек-лист звука 15 (PLAN.txt 2.2 «15.7»).
+CHANGELOG.txt               | ЗАМЕНЁН корневым CHANGELOG.txt    | Только история.
+(в zip) docs/GITHUB.md      | УСТАРЕЛ (Godot CI, перенос архива)| —
+(в zip) docs/PROMO_AI.md, docs/icons/, docs/shader_refs/ | история картинок и промптов; правило 27.11 «сначала
+                            | картинка, потом шейдер» в силе (PLAN.txt, раздел 7).
+(в zip) docs/log/*          | история этапов 0–21 Godot          | Искать, почему что-то сделано так, а не иначе.
+
+2. ЧТО ИЗ GODOT ЕЩЁ НУЖНО ДЛЯ РАБОТЫ (НЕ УДАЛЯТЬ source/shikaku_blocks-main.zip)
+--------------------------------------------------------------------------------
+- Тесты: tests/levels.test.mjs и tests/hearts.test.mjs сверяют порт с tests/expected_levels.txt и
+  tests/hearts_expected.txt Godot (/tmp/src/shikaku_blocks-main/tests/).
+- Промо: tools/promo/promo_video.py берёт звуки из исходника Godot; tools/promo/store_texts.py — тексты ru/en/tr
+  из docs/PROMO.md Godot.
+- Конвертеры одного раза (уже отработали, результат лежит в src/ и public/): build_assets.py (атлас, шрифты, звук,
+  музыка), tscn2js.py (сцены -> src/scenes_data), convert_po.py (переводы), gdshader2js.py (шейдеры),
+  convert_gd_data.py, convert_juice.py.
+  ВНИМАНИЕ: src/ теперь ИСТОЧНИК ПРАВДЫ. Поверх результата конвертеров есть правки руками (например,
+  src/scenes_data/scenes_game_game.js — нет кнопки «Заново»; переводы es/pt/fr/de/it сделаны tools/i18n_*.py, их
+  нет в Godot locale/). Повторный запуск конвертера по Godot ЗАТРЁТ эти правки. Новое — сразу в src/.
+- Генераторы контента Godot на Python (tools/make_levels.py, make_sfx.py, compose_music.py, mechanics_lab.py,
+  make_lab.py, make_expected.py, level_design.py, chapter_levels.py) в порт не переносились. Если нужны новые
+  уровни/главы (PLAN.txt, 22.7) — запускать их из zip (python3, без Godot): они пишут .gd с данными (например,
+  scripts/level_pack_data.gd), его перевести в src/scripts/*.js через tools/convert_gd_data.py и сверить тестом.
+
+3. ЧЕМ ЗАМЕНЕНО ТО, ЧТО В GODOT ДЕЛАЛОСЬ ИНАЧЕ
+----------------------------------------------
+Godot                                   | Phaser
+----------------------------------------+-------------------------------------------------------------
+selftest в редакторе (F5), check_gd.py   | node tests/*.test.mjs (31 тест), node tools/smoke_boot.mjs dist
+Экспорт «Web (Yandex Games)», shell.html | bun tools/build.mjs -> dist/ (index.html = public/index.html)
+make_po.py, locale/*.po                  | src/i18n/<язык>.js (ключ = русский текст), tools/i18n_*.py
+application/config/version, CHANGELOG.md | VERSION в src/autoload/analytics.js, корневой CHANGELOG.txt
+save.py + архив в Pod backups/           | код правится прямо в Pod (HANDOFF.txt, «Правила»)
+Перенос архива в GitHub руками           | патч tools/make_patch.sh -> Pod patches/, git apply у пользователя
+F6 promo_shots.tscn / promo_video.tscn   | tools/promo/run.mjs (headless Chromium), tools/promo/pipeline.sh
+Godot PLAN.md + PROGRESS.md              | PLAN.txt (план и статус), docs/log/PORT_JOURNAL.txt (журнал)

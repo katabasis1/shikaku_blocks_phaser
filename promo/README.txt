@@ -27,4 +27,4 @@ TODO: обложки с названием ru/en/tr (если понадобят
 - promo/video/{horizontal,vertical}_{de,it}.mp4 — 4 ролика (снимает tools/promo/pipeline.sh; ход — promo/video/meta/pipeline.log).
 ВНИМАНИЕ: файлы STORE_TEXTS_ru_en_tr.txt, STORE_TEXTS_es_pt_fr.txt, скриншоты и видео ru/en/tr/es/pt/fr из записей выше
 остались в старых Pod и в этот Pod (vlt_se8GjQoXgC4Wc5) НЕ попали. Тексты es/pt/fr можно пересобрать:
-python3 tools/promo/store_texts.py --txt es,pt,fr; скриншоты/видео — tools/promo/run.mjs / pipeline.sh (см. HANDOFF).
+python3 tools/promo/store_texts.py --txt es,pt,fr; скриншоты/видео — tools/promo/run.mjs / pipeline.sh (см. HANDOFF.txt, «Частые операции»).
