@@ -1,6 +1,6 @@
 // Сессия 39 (21.7, только порт — в Godot нет): окно магазина. Сцена — рукописная scenes_data/scenes_ui_shop_panel.js.
 // Карточка CandyCard с фиолетовой шапкой «МАГАЗИН»; под ней — строка на товар каталога (Shop.items(), порядок Shop.ORDER):
-// иконка (ad с чертой / hint / heart), название и описание — наши переводы (i18n/port_texts.js, а не названия из консоли
+// иконка (no_ads — знак запрета с AD, сессия 43 / hint / heart), название и описание — наши переводы (i18n/port_texts.js, а не названия из консоли
 // Яндекса: все 7 языков под нашим контролем), «В запасе: N» у расходуемых; справа — кнопка цены PriceButton (сумма +
 // значок валюты из SDK) или «КУПЛЕНО» у купленного «Без рекламы». Ниже — итог оплаты («Спасибо за покупку!» / «Покупка
 // не прошла») и «ГОТОВО». Пока ждём оплату (Shop.pending), кнопки цен выключены; «ГОТОВО» и Esc закрывают окно всегда:
@@ -24,11 +24,11 @@ import { PriceButton } from '../../scripts/price_button.js';
 import { SettingsPanel } from './settings_panel.js';
 
 const TEXTURE_FILTER_LINEAR_WITH_MIPMAPS = 4;
-// Строки товаров: иконка (кадр атласа icons), черта поверх (у «Без рекламы»), название (msgid, %d — набор) и описание.
+// Строки товаров: иконка (кадр атласа icons; no_ads — иконка порта art/icons), название (msgid, %d — набор) и описание.
 const ROWS = {
-  no_ads: { icon: 'ad', slash: true, title: 'БЕЗ РЕКЛАМЫ', text: 'Никакой рекламы между уровнями' },
-  hints_10: { icon: 'hint', slash: false, title: '+%d ПОДСКАЗОК', text: 'Подсказки без рекламы' },
-  hearts_5: { icon: 'heart', slash: false, title: '+%d СЕРДЕЦ', text: 'Продолжай уровень без рекламы' },
+  no_ads: { icon: 'no_ads', title: 'БЕЗ РЕКЛАМЫ', text: 'Никакой рекламы между уровнями' },
+  hints_10: { icon: 'hint', title: '+%d ПОДСКАЗОК', text: 'Подсказки без рекламы' },
+  hearts_5: { icon: 'heart', title: '+%d СЕРДЕЦ', text: 'Продолжай уровень без рекламы' },
 };
 const TITLE = 'МАГАЗИН'; // msgid
 const NOTE_OK = 'Спасибо за покупку!'; // msgid
@@ -135,7 +135,6 @@ export class ShopPanel extends Control {
       return t;
     };
     pic(spec.icon);
-    if (spec.slash) pic('slash');
 
     const texts = new VBoxContainer();
     texts.name = 'Texts';

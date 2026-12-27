@@ -28,3 +28,10 @@ TODO: обложки с названием ru/en/tr (если понадобят
 ВНИМАНИЕ: файлы STORE_TEXTS_ru_en_tr.txt, STORE_TEXTS_es_pt_fr.txt, скриншоты и видео ru/en/tr/es/pt/fr из записей выше
 остались в старых Pod и в этот Pod (vlt_se8GjQoXgC4Wc5) НЕ попали. Тексты es/pt/fr можно пересобрать:
 python3 tools/promo/store_texts.py --txt es,pt,fr; скриншоты/видео — tools/promo/run.mjs / pipeline.sh (см. HANDOFF.txt, «Частые операции»).
+
+[27.12.2026] ИКОНКИ И НАЗВАНИЯ ТОВАРОВ ДЛЯ КОНСОЛИ (Монетизация -> Покупки), сессии 42–43:
+- promo/shop_icons/{no_ads,hints_10,hearts_5}.png — 256×256 PNG на фиолетовом фоне с лучами (как иконка игры).
+  no_ads — знак запрета с перечёркнутым AD, тот же, что в окне магазина игры (сессия 43; art/icons/no_ads.png).
+- promo/shop_icons/CONSOLE_PRODUCTS.txt — id, тип, названия и описания на 8 языках, названия целей Метрики.
+- Пересборка иконок: python3 tools/make_shop_icons.py /tmp/src/shikaku_blocks-main/assets promo/shop_icons
+  (Godot-исходник распаковывает tools/setup_env.sh). Папка идёт в патч для GitHub принудительно (tools/make_patch.sh).

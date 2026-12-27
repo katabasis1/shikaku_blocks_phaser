@@ -23,7 +23,15 @@ def run(cmd):
 
 # ---------- 1. Атлас иконок ----------
 def build_atlas():
+    # Иконки Godot (SRC/assets/icons) + иконки порта (art/icons: no_ads, globe, chevron — tools/make_port_icons.py,
+    # сессия 43). Имена не должны совпадать: кадр атласа ищется по имени файла.
     files = sorted(glob.glob(os.path.join(SRC, 'assets/icons/*.png')))
+    port = sorted(glob.glob(os.path.join(HERE, '..', 'art', 'icons', '*.png')))
+    names = [os.path.splitext(os.path.basename(f))[0] for f in files]
+    dup = sorted(set(names) & {os.path.splitext(os.path.basename(f))[0] for f in port})
+    if dup:
+        raise SystemExit('иконки порта совпадают по имени с иконками Godot: ' + ', '.join(dup))
+    files += port
     ims = [(os.path.splitext(os.path.basename(f))[0], Image.open(f).convert('RGBA')) for f in files]
     ims.sort(key=lambda t: (-t[1].height, -t[1].width, t[0]))
     # Кадры выровнены по ALIGN px и разделены пустой полосой ALIGN px: атлас рисуется с mipmap (как Godot:

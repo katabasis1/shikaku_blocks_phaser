@@ -1,13 +1,17 @@
 # Иконки товаров для консоли Яндекс Игр (окно оплаты): 256x256 PNG. Сессия 42.
-# Источник — иконки игры (Godot assets/icons: ad, slash, hint, heart, sparkle) и шрифт Nunito Black.
-# Запуск: python3 tools/make_shop_icons.py ПАПКА_GODOT_ASSETS ПАПКА_ВЫХОДА
-import sys, math
+# Источник — иконки игры (Godot assets/icons: hint, heart, sparkle; иконки порта art/icons: no_ads — знак запрета с AD,
+# сессия 43, тот же, что в окне магазина) и шрифт Nunito Black.
+# Запуск: python3 tools/make_shop_icons.py ПАПКА_GODOT_ASSETS ПАПКА_ВЫХОДА   (выход — promo/shop_icons)
+import sys, math, os
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 A, OUT = sys.argv[1], sys.argv[2]
+PORT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'art', 'icons')
 S, K = 256, 4            # итоговый размер и множитель отрисовки фигур (сглаживание)
 B = S * K
 
-def icon(name): return Image.open(f'{A}/icons/{name}.png').convert('RGBA')
+def icon(name):
+    p = f'{PORT}/{name}.png'
+    return Image.open(p if os.path.exists(p) else f'{A}/icons/{name}.png').convert('RGBA')
 
 def background():
     im = Image.new('RGBA', (B, B))
@@ -61,14 +65,14 @@ def badge(im, text):
     d.text((tx, ty), text, font=FONT, fill=(255, 255, 255, 255), stroke_width=5 * K, stroke_fill=(120, 20, 60, 255))
     im.alpha_composite(L.resize((S, S), Image.LANCZOS))
 
-def make(name, parts, text):
+def make(name, parts, text, size=None):
     im = background()
-    for p in parts:   # черта «Без рекламы» чуть меньше, чем в игре, — чтобы читалась кнопка рекламы под ней
-        size = 176 if not text else 168
-        put(im, icon(p), int(size * 0.86) if p == 'slash' else size, 128 if not text else 116, 124 if not text else 112)
+    for p in parts:   # без бейджа — по центру (знак запрета крупнее: он круглый, с полем 8/256 в своей картинке)
+        sz = size or (176 if not text else 168)
+        put(im, icon(p), sz, 128 if not text else 116, 124 if not text else 112)
     if text: badge(im, text)
     im.convert('RGB').save(f'{OUT}/{name}.png', optimize=True)
 
-make('no_ads', ['ad', 'slash'], '')
+make('no_ads', ['no_ads'], '', 204)
 make('hints_10', ['hint'], '+10')
 make('hearts_5', ['heart'], '+5')

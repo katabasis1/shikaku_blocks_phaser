@@ -4,10 +4,13 @@
 // Касание — над окном настроек открывается LanguageList: белая карточка со скруглением и мягкой тенью, по строке на язык;
 // текущий язык — фиолетовая плашка и галочка. Касание строки — GameState.choose_language(code) и список закрывается;
 // касание мимо списка или Esc (SettingsPanel._unhandled_input) — закрывается без выбора.
-// Значки рисуются StyleBoxFlat (сглаженные края): глобус — кольцо + меридиан-«стадион» + экватор; стрелка и галочка —
-// уголок из двух сторон рамки, повёрнутый на 45°. Обычные линии в рантайме рисуются без сглаживания — их не используем.
-import { Control, Label, MOUSE_FILTER_IGNORE, MOUSE_FILTER_STOP, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER } from '../gd/control.js';
-import { StyleBoxFlat } from '../gd/resources.js';
+// Значки таблетки — кадры атласа icons (сессия 43, art/icons, рисует tools/make_port_icons.py): globe — глобус-сетка
+// (кольцо, меридианы, экватор, параллели; вектор — art/icons/globe.svg), chevron — стрелка вниз с круглыми концами; оба
+// цветом INK, с mipmap. Галочка в списке — уголок из двух сторон рамки StyleBoxFlat, повёрнутый на 45° (сглаженные края;
+// обычные линии в рантайме рисуются без сглаживания — их не используем).
+import { Control, Label, TextureRect, MOUSE_FILTER_IGNORE, MOUSE_FILTER_STOP, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_CENTER,
+  EXPAND_IGNORE_SIZE, STRETCH_KEEP_ASPECT_CENTERED } from '../gd/control.js';
+import { StyleBoxFlat, load } from '../gd/resources.js';
 import { Rect2, Vector2 } from '../gd/math.js';
 import { TRANS_BACK, TRANS_QUAD, EASE_OUT } from '../gd/tween.js';
 import { InputEventMouseButton, MOUSE_BUTTON_LEFT } from '../gd/input.js';
@@ -37,25 +40,23 @@ function flat({ bg = null, border = 0, border_color = INK, radius = 0, sides = n
   return sb;
 }
 
-// Значок-глобус d×d: кольцо, меридиан и экватор цветом color.
-export class GlobeIcon extends Control {
-  constructor(d = 36, color = INK) {
-    super();
-    this.mouse_filter = MOUSE_FILTER_IGNORE;
-    this.d = d; this.color = color;
-    this.size = new Vector2(d, d);
-  }
-  _draw() {
-    const d = this.d, w = Math.max(2, Math.round(d * 0.11));
-    this.draw_style_box(flat({ border: w, border_color: this.color, radius: d / 2 }), new Rect2(0, 0, d, d));
-    const mw = Math.round(d * 0.46);
-    this.draw_style_box(flat({ border: w, border_color: this.color, radius: mw / 2 }), new Rect2((d - mw) / 2, 0, mw, d));
-    this.draw_rect(new Rect2(w * 0.5, (d - w) / 2, d - w, w), this.color);
-  }
+const TEXTURE_FILTER_LINEAR_WITH_MIPMAPS = 4;
+
+// Значок-картинка из атласа icons, d×d (кадр квадратный).
+export function atlas_icon(name, d) {
+  const t = new TextureRect();
+  t.name = name;
+  t.texture = load(`res://assets/icons/${name}.png`);
+  t.expand_mode = EXPAND_IGNORE_SIZE;
+  t.stretch_mode = STRETCH_KEEP_ASPECT_CENTERED;
+  t.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;
+  t.mouse_filter = MOUSE_FILTER_IGNORE;
+  t.size = new Vector2(d, d);
+  return t;
 }
 
-// Уголок: две стороны рамки (правая и нижняя), повёрнутые на 45° вокруг центра. kind 'down' — стрелка ▾,
-// 'check' — галочка (узкий высокий уголок, как CSS-галочка).
+// Уголок: две стороны рамки (правая и нижняя), повёрнутые на 45° вокруг центра. kind 'check' — галочка строки списка
+// (узкий высокий уголок, как CSS-галочка); 'down' — стрелка ▾ (была на таблетке до сессии 43, теперь там chevron).
 export class CornerIcon extends Control {
   constructor(kind = 'down', color = INK, s = 16, w = 5) {
     super();
@@ -208,6 +209,8 @@ export class LanguagePicker extends PillButton {
   static H = 80;
   static FONT_SIZE = 30;
   static ICON_PAD = 22; // отступ значков от краёв таблетки
+  static GLOBE = 36;    // сторона значка-глобуса (кольцо — почти во всю сторону: поле 3/128)
+  static ARROW = 26;    // сторона кадра стрелки (сама стрелка — 0.79 ширины кадра, по центру)
 
   constructor() {
     super();
@@ -221,9 +224,9 @@ export class LanguagePicker extends PillButton {
     this.host = null;  // кому добавлять список (окно настроек); null — родитель таблетки
     this.list = null;
     this.text = GameState.LANGUAGE_NAMES[GameState.current_language()] || '';
-    this.globe = new GlobeIcon(34, INK);
+    this.globe = atlas_icon('globe', LanguagePicker.GLOBE);
     this.globe.name = 'Globe';
-    this.arrow = new CornerIcon('down', INK, 15, 5);
+    this.arrow = atlas_icon('chevron', LanguagePicker.ARROW);
     this.arrow.name = 'Arrow';
     this.face.add_child(this.globe);
     this.face.add_child(this.arrow);
@@ -248,11 +251,10 @@ export class LanguagePicker extends PillButton {
   refresh() {
     super.refresh();
     if (!this.globe) return;
-    const P = PillButton, h = this.size.y, fh = h * (1.0 - P.DEPTH_K);
-    this.globe.position = new Vector2(LanguagePicker.ICON_PAD, Math.round((fh - this.globe.size.y) / 2));
-    // Уголок повёрнут вокруг центра: визуально «▾» ниже центра на треть стороны — поднимаем.
-    const a = this.arrow.size;
-    this.arrow.position = new Vector2(this.size.x - LanguagePicker.ICON_PAD - a.x - 6, Math.round(fh / 2 - a.y * 0.8));
+    const L = LanguagePicker, P = PillButton, h = this.size.y, fh = h * (1.0 - P.DEPTH_K);
+    this.globe.position = new Vector2(L.ICON_PAD, Math.round((fh - L.GLOBE) / 2));
+    // Стрелка: видимый правый край — на том же отступе от края, что левый край глобуса (поле кадра chevron — 0.105).
+    this.arrow.position = new Vector2(Math.round(this.size.x - L.ICON_PAD - L.ARROW * 0.895), Math.round((fh - L.ARROW) / 2));
   }
 
   is_open() { return this.list != null; }

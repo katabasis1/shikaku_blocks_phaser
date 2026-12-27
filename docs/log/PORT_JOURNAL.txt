@@ -838,3 +838,68 @@ PLAN.txt — 21.7 покупки (каталог в консоли заводи�
   96 px. promo/shop_icons/CONSOLE_PRODUCTS.txt — id, названия и описания на 8 языках (из src/i18n/port_texts.js) и
   названия целей Метрики: purchase — «Покупка: итог оплаты», shop — «Открыт магазин». PLAN 21.7 дополнен.
   Код игры не менялся; патч сессии 41 эти файлы не содержит (войдут в следующий).
+
+=== СЕССИЯ 43 (27.12.2026 ~17:00 МСК): НОВЫЕ ЗНАЧКИ — «БЕЗ РЕКЛАМЫ», ГЛОБУС И СТРЕЛКА ВЫБОРА ЯЗЫКА ===
+Запрос: в магазине не нравится значок «Без рекламы» (зелёная кнопка ad + черта) — нарисовать перечёркнутое AD/ADS в
+кружке в стиле игры, и то же для иконки товара в консоли Яндекса; в выборе языка некрасивый глобус (кольцо + «стадион» +
+экватор из StyleBoxFlat) и неаккуратная стрелка. Pod был новым и пустым — поднят из GitHub (cbf6617) restore_pod.sh.
+План: 1) значки no_ads и globe — нейросетью по стилю иконок игры (docs/icons/PROMPTS.md Godot), вырезка, 256/192 PNG
+в art/icons/ (новый каталог исходников иконок порта); стрелка — рисуется кодом в PNG (круглые концы); 2) атлас: кадры
+порта добавляются к атласу (build_assets.py atlas + art/icons); 3) shop_panel — no_ads вместо ad+slash, LanguagePicker —
+значок-картинка globe и chevron; тесты; 4) иконка товара для консоли (make_shop_icons.py), снимки глазами;
+5) сборка, релизный zip, патч; 6) PLAN/CHANGELOG/HANDOFF. Ход — записи ниже, после каждого шага.
+- [сессия 43, шаг 0] Окружение: Pod пустой -> 5 файлов по URL из шапки restore_pod.sh, restore_pod.sh (phaser_port из
+  снимка cbf6617, vendor, godot src). Chromium — проверить при снимках.
+- [сессия 43, шаг 1] Значки. no_ads и globe — нейросеть (вложение: лист settings/music_off/home/slash/heart/trophy из
+  атласа, блок STYLE из PROMPTS.md Godot). no_ads: 1-я попытка — черта мимо центра и закрывает D; 2-я (правка той же
+  картинки) — черта по диаметру между A и D, обе буквы читаются при 72 px, прозрачный фон. Глобус: 2 варианта —
+  фиолетовая «сетка» (параллели кривые, линии вылезают за шар — отклонён) и голубой шар с зелёными материками (взят:
+  чисто читается при 40 px). Исходники 1024 RGBA -> art/icons/raw/; tools/make_port_icons.py (новый) режет как
+  cut_icons.py Godot -> art/icons/no_ads.png 256, globe.png 128; chevron.png 64 рисует кодом (INK, круглые концы).
+  build_assets.py: атлас = иконки Godot + art/icons (проверка совпадения имён); атлас 2048×1344, 42 кадра; старые 39
+  кадров попиксельно те же (сверено с пересборкой без art/icons — она байт в байт равна прежнему атласу).
+- [сессия 43, шаг 2] Пользователь (17:25 МСК, образец — чёрный значок-сетка: кольцо, меридиан, эллипс-меридиан, экватор,
+  две дуги-параллели): глобус с материками и цветной детальный НЕ нужен — нужна глобус-сетка, как раньше, только
+  аккуратнее; можно SVG. План шага: globe рисуется КОДОМ в make_port_icons.py (точная геометрия: одна толщина линий,
+  круглые концы, концы линий на осевой кольца) -> art/icons/globe.svg (векторный исходник) + globe.png 128 (растр той же
+  геометрии, 32× сглаживание), цвет INK, как стрелка; нейросетевой art/icons/raw/globe.png удалить. Дальше — пункты 3–6
+  плана сессии.
+- [сессия 43, шаг 2–3] Глобус-сетка: make_port_icons.py — globe рисуется кодом (GLOBE: линии 0.08 стороны, эллипс 0.52 Rc,
+  параллели 0.46 Rc, дуги радиуса 1.7 Rc); растр — точное расстояние до осевых линий на сетке 4096² (EDT), порог
+  полтолщины, среднее 32×32; art/icons/globe.svg — та же геометрия вектором (сверено: растр SVG ImageMagick vs PNG —
+  средняя разница альфы 3/255, только по краям). Удалены art/icons/raw/globe.png (материки) и qa/icons_s43/globes_check.png.
+  Атлас пересобран (42 кадра, размеры кадров те же — res_index.js не изменился). LanguagePicker: GlobeIcon (StyleBoxFlat)
+  убран -> atlas_icon('globe', 36) и atlas_icon('chevron', 26) (TextureRect, mipmap); стрелка без поворота, по центру
+  лицевой части, видимый правый край — на ICON_PAD; CornerIcon оставлен для галочки списка. Тесты language_picker 81/0,
+  settings_panel 122/0, shop_panel 136/0. Снимки (ui_shot phone/desktop ru/de) — сетка чистая и при 30 px (компьютер),
+  стрелка по центру; лист — qa/icons_s43/picker_globe_grid.png.
+- [сессия 43, шаг 4] Иконка товара для консоли: make_shop_icons.py берёт no_ads из art/icons (знак 204 px по центру
+  фона с лучами, без бейджа) -> promo/shop_icons/{no_ads,hints_10,hearts_5}.png (папки не было: /promo в .gitignore,
+  в GitHub и в этот Pod не попала — пересобрана). CONSOLE_PRODUCTS.txt пересобран из src/i18n/port_texts.js (id, тип,
+  название и описание на 8 языках, цели Метрики). Проверено глазами в 256 и 96 px.
+- [сессия 43, продолжение 17:45 МСК, «продолжи»] Компьютер пересоздан -> setup_env.sh (vendor, godot src, Chromium,
+  /tmp/w). Осталось по плану сессии: 5) все тесты, сборка, smoke, pay_e2e, релизный zip, патч; 6) PLAN/CHANGELOG/HANDOFF.
+- [сессия 43, шаг 5] Проверка и релиз. Все 33 теста зелёные (/tmp/w после sync). Сборка: game.js 1342 КБ (gzip 379),
+  dist 5351 КБ; атлас 2048×1344, 42 кадра (no_ads, globe, chevron есть; icons.webp = icons.png попиксельно).
+  smoke_boot dist и dist_dbg — OK; pay_e2e — 49/0 (снимок окна магазина с новым значком — qa/icons_s43/
+  shop_release_build.png). РЕЛИЗ В POD: /files/pod/release/shikaku_blocks_phaser_2026-12-27_icons.zip (4,3 МБ,
+  index.html в корне); распакованный архив: smoke OK, pay_e2e REL=rel_check 49/0. Заметка: REL в pay_e2e — путь
+  ОТНОСИТЕЛЬНО /tmp/w (path.join): абсолютный /tmp/... молча не работает -> копировать в /tmp/w/<папка>.
+- [сессия 43, шаг 6] В POD: документация. HANDOFF.txt — сессия 43, команды пересборки значков (make_port_icons.py +
+  build_assets.py atlas — проверено: art/icons/*, атлас и res_index.js воспроизводятся байт в байт) и иконок товаров
+  (make_shop_icons.py — тоже байт в байт), заметка про REL в pay_e2e, состояние (архив icons, патч против cbf6617).
+  README.txt — id Pod vlt_iNDjfxK3f93iIT, каталог art/icons/, promo/shop_icons. PLAN.txt — 21.7 [x] значок «Без рекламы»,
+  21.6 [x] глобус-сетка и стрелка, 16.7a — архив icons, архив ~4,3 МБ. CHANGELOG.txt 1.0.0 — значки (номер не поднят:
+  выпуска не было). promo/README.txt — раздел про promo/shop_icons. tools/make_patch.sh — promo/shop_icons в патч
+  принудительно (git add -f), чтобы иконки товаров не терялись с Pod. Удалены дубли PERF_IOS.txt, PORT_PLAN.txt,
+  RUNTIME.txt в корне (в GitHub cbf6617 они остались, хотя патч сессии 41 их удалял; действующие — в docs/; в корне
+  PORT_PLAN был старее).
+- [сессия 43, шаг 7] ПАТЧ В POD: /files/pod/patches/icons_vs_github_main_cbf6617_2026-12-27.patch (~7,6 МБ — почти всё
+  атлас icons.png/webp и исходник нейросети в base85; tools/make_patch.sh; git apply --check на снимке cbf6617 — ок).
+  Содержит: значки (art/icons/), атлас и res_index.js, shop_panel.js, language_picker.js, тест shop_panel,
+  build_assets.py, make_port_icons.py, make_shop_icons.py, make_patch.sh, promo/shop_icons (впервые в GitHub),
+  promo/README.txt, документацию, журнал; удаление дублей PERF_IOS/PORT_PLAN/RUNTIME в корне. make_patch.sh: база тоже
+  с promo/ (git add -f) — раньше правки promo/README.txt молча выпадали из патча. Проверка: снимок cbf6617 + git apply
+  -> diff -r с Pod (без qa/, promo/shots, promo/video) пустой. Тесты после правок документации — 33/33.
+  ИТОГ СЕССИИ 43: все пункты плана сессии закрыты. У пользователя: git apply + push; в консоли — архив icons в
+  черновик, иконки товаров из promo/shop_icons (no_ads — новая); дальше по PLAN 2.1 / 2.2.

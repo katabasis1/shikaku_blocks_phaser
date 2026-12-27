@@ -66,7 +66,7 @@ check(!p.visible && J([...p.rows.keys()]) === J(Shop.ORDER) && p.rows_box.get_ch
 {
   const icons = (id) => p.rows.get(id).row.find_children('*', 'TextureRect', true, false).filter((t) => t.name !== 'Coin')
     .map((t) => t.texture.resource_path.replace(/^.*\//, '')).join();
-  check(icons('no_ads') === 'ad.png,slash.png' && icons('hints_10') === 'hint.png' && icons('hearts_5') === 'heart.png', `иконки: ${icons('no_ads')} / ${icons('hints_10')} / ${icons('hearts_5')}`);
+  check(icons('no_ads') === 'no_ads.png' && icons('hints_10') === 'hint.png' && icons('hearts_5') === 'heart.png', `иконки: ${icons('no_ads')} / ${icons('hints_10')} / ${icons('hearts_5')}`);
   const r = p.rows.get('hints_10');
   check(r.price instanceof PriceButton && r.price.tone === Tone.GREEN && r.price.custom_minimum_size.equals(ShopPanel.PRICE_SIZE)
     && r.price.get_theme_font_size('font_size') === ShopPanel.PRICE_FONT && !r.price.auto_translate && p.done_button.tone === Tone.LIGHT,

@@ -5,7 +5,7 @@
 загрузки. Godot-версия больше не поддерживается (docs/GODOT_LEGACY.txt).
 
 Репозиторий: github.com/katabasis1/shikaku_blocks_phaser (ветка main). Рабочая копия и всё остальное — Pod «шикаку»
-(с 27.12, сессия 37 — id vlt_CvSgrwomuZegQR; прежний vlt_se8GjQoXgC4Wc5 недоступен), каталог phaser_port/. GitHub
+(с 27.12, сессия 43 — id vlt_iNDjfxK3f93iIT; прежние vlt_CvSgrwomuZegQR и vlt_se8GjQoXgC4Wc5 недоступны), каталог phaser_port/. GitHub
 отстаёт от Pod, пока пользователь не применит патч (HANDOFF.txt). Pod бывает новым и пустым — тогда он поднимается
 из GitHub за пару минут: HANDOFF.txt, «Новый пустой Pod».
 
@@ -23,7 +23,8 @@
 - docs/PORT_PLAN.txt    — карта «файл Godot -> файл порта» и соглашения кода (перенос закончен, архив).
 - docs/RUNTIME.txt      — устройство мини-рантайма «как Godot» (src/gd/): читать перед правкой src/gd/ и сцен.
 - docs/PERF_IOS.txt     — расследование 5 к/с на iPhone X (причина — powerPreference) и открытый замер.
-- promo/README.txt      — промо-материалы: иконка, обложка, тексты страницы, скриншоты, видео — что выбрано и где.
+- promo/README.txt      — промо-материалы: иконка, обложка, тексты страницы, скриншоты, видео, иконки товаров для
+                          консоли (promo/shop_icons) — что выбрано и где.
 
 КОД (phaser_port/)
 - src/main.js           — запуск, масштабирование, оболочка Яндекса.   src/autoload/ — GameState, YSDK, Analytics, Audio,
@@ -33,6 +34,8 @@
 - public/               — index.html (экран загрузки, Яндекс SDK, ошибки на 8 языках) и assets/ (атлас, шрифты, звук).
 - tests/*.test.mjs      — 33 теста на node.  tools/ — сборка (build.mjs), smoke_boot, патч, окружение, промо, снимки,
                           оплата в браузере на поддельном SDK (pay_e2e.mjs + fake_ysdk.js).
+- art/icons/            — значки порта, которых нет в Godot (no_ads, globe + globe.svg, chevron; исходник нейросети —
+                          raw/): tools/make_port_icons.py -> атлас (tools/build_assets.py). Остальные иконки — из Godot.
 - qa/                   — снимки для проверки глазами (в GitHub не идут).
 
 POD ВНЕ phaser_port/

@@ -1,7 +1,7 @@
-HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 27.12.2026, сессия 41.
+HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 27.12.2026, сессия 43.
 =======================================================================================================
 Это короткая инструкция. Что за проект и где какие файлы — README.txt. Что делать дальше — PLAN.txt.
-Ход работы по шагам (все сессии 0–41) — docs/log/PORT_JOURNAL.txt: новые записи — В КОНЕЦ ТОГО ФАЙЛА, не сюда.
+Ход работы по шагам (все сессии 0–43) — docs/log/PORT_JOURNAL.txt: новые записи — В КОНЕЦ ТОГО ФАЙЛА, не сюда.
 
 ПРАВИЛА ПОЛЬЗОВАТЕЛЯ (обязательны, нарушения уже стоили потерянной работы)
 1. Всё — сразу в Pod. Код, тесты, скрипты, картинки, видео, архивы пишутся прямо в /files/pod/phaser_port (и
@@ -22,7 +22,7 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
 
 ОКРУЖЕНИЕ ЗА 1 МИНУТУ (после пересоздания Компьютера /tmp пуст)
    bash /files/pod/phaser_port/tools/setup_env.sh          # vendor, Godot src, Chromium, /tmp/w;  --no-chrome — без Chromium
-   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 33 теста, все зелёные на 27.12 (сессия 41)
+   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 33 теста, все зелёные на 27.12 (сессия 43)
 
 НОВЫЙ ПУСТОЙ POD (так было в сессии 37: Pod пересоздан, прежний недоступен)
    Поднять из GitHub + npm за ~2 мин: шапка tools/restore_pod.sh — какие 5 файлов загрузить в Pod по URL (сеть есть только
@@ -38,7 +38,13 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
   bash /files/pod/phaser_port/tools/make_patch.sh /files/pod/phaser_port /files/pod/patches/<имя>.patch
 - Оплата в браузере на поддельном SDK (tools/fake_ysdk.js; клики мышью, отладочная и релизная сборки, ~70 с):
   OUT_DIR=dist_dbg bun tools/build.mjs --debug && bun tools/build.mjs && node tools/pay_e2e.mjs [--shots ПАПКА]
-  (REL=папка — проверить распакованный релизный архив; 49 проверок, все зелёные на 27.12)
+  (REL=папка — проверить распакованный релизный архив; путь ОТНОСИТЕЛЬНО /tmp/w: распаковать в /tmp/w/rel_check и
+  REL=rel_check, абсолютный путь молча не работает; 49 проверок, все зелёные на 27.12, сессия 43)
+- Значки порта, которых нет в Godot (art/icons: no_ads — нейросеть, исходник art/icons/raw/; globe + globe.svg и chevron
+  — рисуются кодом): python3 tools/make_port_icons.py && python3 tools/build_assets.py /tmp/src/shikaku_blocks-main atlas
+  (пересобирает атлас public/assets/icons.*; res_index.js — при сборке). Воспроизводится байт в байт (сессия 43).
+- Иконки товаров для консоли (promo/shop_icons, 256×256):
+  python3 tools/make_shop_icons.py /tmp/src/shikaku_blocks-main/assets /files/pod/phaser_port/promo/shop_icons
 - Снимки интерфейса глазами:  ENTRY=tools/promo/entry.js OUT_DIR=dist_promo bun tools/build.mjs --debug
   node tools/ui_shot.mjs --lang ru,de --fmt phone,desktop [--mode pause] --out /files/pod/phaser_port/qa/<тема>
 - Промо-скриншоты: (сборка dist_promo, как выше)
@@ -48,14 +54,18 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
 - Тексты страницы в консоли:  python3 tools/promo/store_texts.py --txt de,it   (см. promo/README.txt)
 - Версия: VERSION в src/autoload/analytics.js + раздел сверху CHANGELOG.txt (правила — в его шапке).
 
-СОСТОЯНИЕ НА 27.12.2026 (сессия 41)
+СОСТОЯНИЕ НА 27.12.2026 (сессия 43)
 - Порт закончен; 8 языков; ручной выбор языка в настройках и паузе; промо de/it (тексты, 16 скриншотов, 4 ролика).
 - 21.7 покупки: код, окно магазина и тесты готовы (сессии 37–41); осталось у пользователя — товары no_ads, hints_10,
-  hearts_5 в консоли, цели purchase и shop в Метрике, проверка в черновике (PLAN 2.1).
-- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-27_purchases.zip (сессия 41).
-- Последний патч для GitHub (накопительный против main d4ee817: покупки, язык в game_ready, документация, удаление
-  дублей PORT_PLAN/RUNTIME/PERF_IOS в корне): /files/pod/patches/purchases_vs_github_main_d4ee817_2026-12-27.patch.
-  Прежние архивы и патчи (language_picker, de_it_…) были в старом Pod и пропали — они уже не нужны.
+  hearts_5 в консоли (иконки и названия — promo/shop_icons, сессии 42–43), цели purchase и shop в Метрике, проверка в
+  черновике (PLAN 2.1).
+- Сессия 43 (Pod пересоздан, поднят из GitHub cbf6617): новые значки — «Без рекламы» в магазине (перечёркнутое AD в
+  кружке) и иконка товара no_ads для консоли; глобус-сетка и стрелка в выборе языка (рисуются кодом, есть SVG).
+- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-27_icons.zip (сессия 43).
+- Последний патч для GitHub (против main cbf6617: значки, атлас, окно магазина и выбор языка, документация, иконки
+  товаров promo/shop_icons, удаление дублей PORT_PLAN/RUNTIME/PERF_IOS в корне — в cbf6617 они остались):
+  /files/pod/patches/icons_vs_github_main_cbf6617_2026-12-27.patch.
+  Прежние архивы и патчи (purchases, language_picker, de_it_…) были в старых Pod и пропали — они уже не нужны.
 - GitHub (katabasis1/shikaku_blocks_phaser) ОТСТАЁТ от Pod, пока пользователь не применит патч. Источник правды — Pod.
 - Godot-версия не поддерживается: docs/GODOT_LEGACY.txt.
 
