@@ -1,0 +1,16 @@
+#!/bin/bash
+# Патч «Pod -> GitHub» (сессия 31): разница между снимком GitHub (source/shikaku_blocks_phaser-main_*.zip) и
+# рабочей копией порта. Учитывает .gitignore репозитория (/promo не коммитится). Проверяет, что патч ложится на снимок.
+# Запуск: bash tools/make_patch.sh [порт=/files/pod/phaser_port] [выход=/files/pod/patches/de_it_vs_github_main_2026-12-27.patch]
+# Применение у разработчика: в клоне katabasis1/shikaku_blocks_phaser (main от 26.12) — git apply <патч>.
+set -e
+WORK=${1:-/files/pod/phaser_port}
+OUT=${2:-/files/pod/patches/de_it_vs_github_main_2026-12-27.patch}
+ZIP=$(printf "%s\n" /files/pod/source/shikaku_blocks_phaser-main_*.zip | tail -1)   # не ls: в песочнице ls — обёртка с длинным выводом
+T=$(mktemp -d); cd "$T"; unzip -q "$ZIP"; B=$(printf "%s\n" "$T"/*/ | head -1)
+cd "$B"; git init -q; git add -A; git -c user.email=a@b -c user.name=agent commit -qm base
+(cd "$WORK" && tar cf - --exclude=./node_modules --exclude=./dist --exclude=./dist_promo --exclude=__pycache__ \
+   --exclude=./promo/shots --exclude=./promo/video --exclude=./promo/source .) | tar xf - -C "$B"
+git add -A; git status --short; mkdir -p "$(dirname "$OUT")"; git diff --cached --binary > "$T/p.patch"
+C=$(mktemp -d); cd "$C"; unzip -q "$ZIP"; cd "$(printf "%s\n" "$C"/*/ | head -1)"; git init -q; git apply --check "$T/p.patch"
+cat "$T/p.patch" > "$OUT"; echo "патч ок: $OUT ($(wc -c < "$OUT") байт)"; rm -rf "$T" "$C"

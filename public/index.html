@@ -199,7 +199,7 @@ var METRIKA_ID = 113726044;
 	const bar = document.getElementById('bar');
 	const fill = document.getElementById('fill');
 	const notice = document.getElementById('notice');
-	// До старта игры язык Яндекса неизвестен: текст ошибки — по языку браузера (ru / tr / остальное — en).
+	// До старта игры язык Яндекса неизвестен: текст ошибки — по языку браузера (ru/tr/es/pt/fr/de/it, остальное — en).
 	const lang = String(navigator.language || 'en').slice(0, 2).toLowerCase();
 	const TEXT = {
 		ru: { failed: 'Не удалось запустить игру. Обновите страницу.', missing: 'Браузер не поддерживает нужные функции:',
@@ -208,6 +208,16 @@ var METRIKA_ID = 113726044;
 			browser: 'Oyunu başka bir tarayıcıda açın veya bu tarayıcıyı güncelleyin.' },
 		en: { failed: 'The game failed to start. Please reload the page.', missing: 'Your browser lacks required features:',
 			browser: 'Please open the game in another browser or update this one.' },
+		es: { failed: 'No se pudo iniciar el juego. Recarga la página.', missing: 'Tu navegador no admite algunas funciones necesarias:',
+			browser: 'Abre el juego en otro navegador o actualiza este.' },
+		pt: { failed: 'Não foi possível iniciar o jogo. Recarregue a página.', missing: 'Seu navegador não suporta alguns recursos necessários:',
+			browser: 'Abra o jogo em outro navegador ou atualize este.' },
+		fr: { failed: 'Impossible de lancer le jeu. Recharge la page.', missing: 'Ton navigateur ne prend pas en charge certaines fonctions nécessaires\u00a0:',
+			browser: 'Ouvre le jeu dans un autre navigateur ou mets à jour celui-ci.' },
+		de: { failed: 'Das Spiel konnte nicht gestartet werden. Lade die Seite neu.', missing: 'Dein Browser unterstützt nicht alle nötigen Funktionen:',
+			browser: 'Öffne das Spiel in einem anderen Browser oder aktualisiere diesen.' },
+		it: { failed: 'Impossibile avviare il gioco. Ricarica la pagina.', missing: 'Il tuo browser non supporta alcune funzioni necessarie:',
+			browser: 'Apri il gioco in un altro browser o aggiorna questo.' },
 	};
 	const t = TEXT[lang] || TEXT.en;
 	let shown = 0;  // доля на полосе: только растёт, до старта движка — не больше 0,99

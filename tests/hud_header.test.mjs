@@ -34,7 +34,7 @@ TranslationServer.set_locale('en');
 check(HudHeader.format_score(2340) === '2,340', 'разряды en');
 TranslationServer.set_locale('tr');
 check(HudHeader.format_score(1000) === '1.000', 'разряды tr');
-for (const [loc, want] of [['es', '12.345'], ['pt', '12.345'], ['fr', '12' + nb + '345']]) { // сессия 26
+for (const [loc, want] of [['es', '12.345'], ['pt', '12.345'], ['fr', '12' + nb + '345'], ['de', '12.345'], ['it', '12.345']]) { // сессия 26
   TranslationServer.set_locale(loc);
   check(HudHeader.format_score(12345) === want, `разряды ${loc}: ${HudHeader.format_score(12345)}`);
 }

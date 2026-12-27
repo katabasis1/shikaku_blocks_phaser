@@ -532,3 +532,87 @@ _on_mistake / undo_last «отмены у игрока нет»; hearts.js; ysdk
 Сделано: promo/STORE_TEXTS_ru_en_tr.txt — все 5 полей ru/en/tr с числом знаков и пометкой, что менять
 (в консоли заменить целиком «Об игре» и «Как играть»; название, SEO и короткое описание — без изменений).
 Старые строки en/tr из консоли не видел — предполагаю те же места (тексты писались вместе); поля всё равно меняются целиком.
+
+=== СЕССИЯ 30 (27.12.2026 ~10:10 МСК): НЕМЕЦКИЙ (de) и ИТАЛЬЯНСКИЙ (it) ===
+НОВЫЙ POD «шикаку» id vlt_se8GjQoXgC4Wc5 (прежний vlt_oDldrzSuzxR3Jr недоступен, новый был ПУСТ). В песочнице — /files/pod.
+Задача пользователя: перевести игру на de и it; скриншоты и видео на этих языках (как для es/pt/fr); название, описание
+и прочие тексты для консоли Яндекс Игр. ПРАВИЛО: всё сразу сохранять в Pod и фиксировать в этом журнале.
+Положено в Pod заново (files__upload_from_url):
+  source/shikaku_blocks_phaser-main_2026-12-27.zip — снимок GitHub katabasis1/shikaku_blocks_phaser (main, = сессия 29;
+    в репозитории НЕТ promo/shots, promo/video, promo/STORE_TEXTS_*.txt — они остались в старом Pod, потеряны);
+  source/shikaku_blocks-main.zip — Godot-оригинал; vendor/phaser-4.2.1.tgz, vendor/eventemitter3-5.0.1.tgz;
+  vendor/chrome-aws-lambda-10.1.0.tgz (npm, 48 МБ) — внутри package/bin/{chromium.br, swiftshader.tar.br, aws.tar.br}.
+  phaser_port/ — распакованный снимок GitHub + правки этой сессии. Рабочая копия — /tmp/work/phaser_port.
+Окружение: /tmp/src (Godot), /tmp/vendor/node_modules/{phaser,eventemitter3} — как в шагах 0/1.
+Ход работы — записи ниже.
+- [27.12 сессия 30, шаг 1] ПЕРЕВОД de/it ГОТОВ. tools/i18n_de_it.py — таблица ru-msgid -> (de, it) на все 113 строк en.po
+  (источник правды; импортирует load_po/po_str из i18n_es_pt_fr.py). Сгенерировано: Pod godot_locale/de.po, it.po
+  (для Godot-версии) и src/i18n/de.js, it.js (convert_po.py). Подключено: core/i18n.js TABLES, GameState.LANGUAGES
+  (+de, it; остальные языки -> en как раньше), HudHeader.format_score (de, it — точка «12.345»).
+  Термины: de — «Level», «Tagesrätsel», «Serie», «Tipp», «Herz», «Feld», «Bestenliste», на «du», кавычки „?“;
+  it — «livello», «sfida del giorno» (кнопка меню/шапка — «SFIDA DI OGGI»: «SFIDA DEL GIORNO» не влезает в таблетку без
+  ужатия), «serie», «suggerimento», «cuore», «casella», «classifica», на «tu», «?» в «ёлочках», апостроф ’.
+  Глифы: check_glyphs ok (Latin-1 + „“– уже в шрифтах). Тесты: циклы языков в 9 тестах + de/it; win_ui — образцы de/it;
+  hud_header — «12.345» для de/it. Правки по тестам: de текст «Серия под угрозой» укорочен (было 4 строки);
+  settings_panel.test — ждать конец появления карточки перед замером звезды (был сбой от числа кадров, не от перевода).
+  ВСЕ 30 тестов зелёные.
+- [27.12 сессия 30, шаг 2] СКРИНШОТЫ de/it ГОТОВЫ: Pod phaser_port/promo/shots/{phone,desktop}_{de,it}_{1..4}.png (16 шт.;
+  phone 1080×1920, desktop 1920×1080; уровни 24/135/275/340). Проверены глазами (листы-превью в беседе): текст переведён,
+  счёт «7.130», ничего не обрезано. Снято: node tools/promo/run.mjs shots --lang de,it --fmt phone,desktop --out promo/shots
+  (сборка dist_promo: ENTRY=tools/promo/entry.js OUT_DIR=dist_promo bun tools/build.mjs --debug; node_modules ->
+  /tmp/vendor/node_modules; chromium — /tmp/chrome из vendor/chrome-aws-lambda-10.1.0.tgz: brotli-распаковать
+  package/bin/chromium.br -> /tmp/chrome/chromium, swiftshader.tar.br -> /tmp/chrome/swiftshader/). mc.yandex.ru в логе
+  прокси — метрика index.html, не мешает. Поправлено: promo_page.js отдавал lang: GameState.language (undefined) ->
+  TranslationServer.get_locale().
+- [27.12 сессия 30, шаг 3] ВИДЕО de/it: запущен конвейер (07:21 UTC) tools/promo/pipeline.sh horizontal_de horizontal_it
+  vertical_de vertical_it — готовые mp4 появляются в Pod phaser_port/promo/video/, лог — promo/video/meta/pipeline.log.
+  Если оборвётся — просто запустить снова теми же аргументами (готовые пропускаются).
+
+=== СЕССИЯ 31 (27.12.2026 ~10:35 МСК, «продолжи»): доснять видео de/it ===
+Состояние на входе: песочницу ПЕРЕСОЗДАЛИ (/tmp пустой) — конвейер сессии 30 умер на первом ролике (в pipeline.log только
+«horizontal_de: съёмка»), mp4 de/it в Pod нет. Перевод de/it, 16 скриншотов и promo/STORE_TEXTS_de_it.txt — в Pod, готовы.
+План: поднять окружение по журналу (шаги 0/1, сессия 30) -> сборка dist_promo -> pipeline.sh horizontal_de horizontal_it
+vertical_de vertical_it -> проверить кадры -> отметить здесь.
+- [27.12 сессия 31, 07:35 UTC] Окружение поднято за ~1 мин (команды — как в сессии 30, шаг 2; chromium из
+  vendor/chrome-aws-lambda-10.1.0.tgz: tar xzf -> package/bin/*.br -> brotli в /tmp/chrome; `./chromium --version` без флагов
+  падает «GPU process isn't usable» — это нормально, с флагами run.mjs работает). В /tmp/work/phaser_port нужен
+  `ln -sfn /tmp/vendor/node_modules node_modules`. Конвейер перезапущен: pipeline.sh horizontal_de horizontal_it vertical_de
+  vertical_it (0,64 с/кадр на horizontal). ВАЖНО: песочница пересоздаётся, когда беседа простаивает (~10 мин после ответа
+  агента) — конвейер в фоне при этом умирает. Агенту держать ход открытым (опрашивать прогресс), пока ролики не в Pod.
+- [27.12 сессия 31, ~07:40 UTC] Пока снимается видео:
+  * Все 30 тестов зелёные на текущем Pod (прогон: for t in tests/*.test.mjs; do nice -n 19 node $t; done — ~1,5 мин).
+  * public/index.html: тексты ошибки экрана загрузки (по языку браузера) были только ru/tr/en -> добавлены es, pt, fr, de, it
+    (de/fr/es/it на «du/tu/tú», pt — você; во fr NBSP перед «:»). Синтаксис проверен, smoke_boot dist — OK.
+  * РЕЛИЗНЫЙ АРХИВ ДЛЯ КОНСОЛИ ЯНДЕКСА: Pod release/shikaku_blocks_phaser_2026-12-27_de_it.zip (4,2 МБ; index.html в корне,
+    game.js, assets/). Сборка: bun tools/build.mjs (без --debug) -> dist/, проверка node tools/smoke_boot.mjs dist -> OK.
+    Zip делать python zipfile (утилиты zip в песочнице нет).
+  * ПАТЧ ДЛЯ GITHUB: Pod patches/de_it_vs_github_main_2026-12-27.patch — все правки сессий 30–31 относительно снимка
+    source/shikaku_blocks_phaser-main_2026-12-27.zip (код, тесты, инструменты, HANDOFF; /promo в репозитории в .gitignore).
+    Пересобрать: bash tools/make_patch.sh (берёт /files/pod/phaser_port, проверяет git apply --check). Применить в клоне
+    main: git apply <патч>. В песочнице нет сети — запушить может только пользователь.
+  * promo/README.txt: раздел de/it + предупреждение, что материалы ru/en/tr/es/pt/fr остались в старых Pod.
+  * Замечание: в песочнице `ls` — обёртка с длинным выводом даже в пайпе; в скриптах использовать глоб/printf.
+  [прогресс 07:47 UTC] horizontal_de.mp4 ГОТОВ -> Pod promo/video/ (1920×1080, 832 кадра = 27,7 с, H.264+AAC, 9,5 МБ, промахов 0,
+  --check ок; громкость mean −18,6 / max −1,2 дБ — как у es/pt/fr). Кадры глазами: «LEVEL 28/449», «Blöcke übrig», «Super!»,
+  «LEVEL 28 GESCHAFFT!», «PERFEKT!», «WEITER» — ok. Лист кадров: promo/video/meta/qa/sheet_horizontal_de.jpg
+  (ffmpeg -i X.mp4 -vf "fps=1/2.4,scale=480:-1,tile=4x3" -frames:v 1 sheet.jpg). Снимается horizontal_it.
+  [прогресс 07:59 UTC] horizontal_it.mp4 ГОТОВ -> Pod (1920×1080, 832 кадра = 27,7 с, 9,5 МБ, промахов 0, --check ок; mean −18,6 /
+  max −1,4 дБ). Кадры: «LIVELLO 28/449», «Blocchi rimasti», «LIVELLO 28 COMPLETATO!», «PERFETTO!», «AVANTI» — ok.
+  Лист: promo/video/meta/qa/sheet_horizontal_it.jpg. Снимается vertical_de (~13 мин), потом vertical_it.
+  [прогресс 08:14 UTC] vertical_de.mp4 ГОТОВ -> Pod (1080×1920, 832 кадра = 27,7 с, 11,9 МБ, промахов 0, --check ок; mean −18,7 /
+  max −1,4 дБ). Кадры: «LEVEL 28», «Blöcke übrig», рука-указатель, «LEVEL 28 GESCHAFFT!», «PERFEKT!», «WEITER» — ok, не обрезано.
+  Лист: promo/video/meta/qa/sheet_vertical_de.jpg (для вертикали: scale=270:-1,tile=6x2).
+- [27.12 сессия 31, 08:20 UTC, второе «продолжи»] Песочница пережила паузу между ответами (~6 мин), но съёмка vertical_it
+  в паузе почти стояла (1,77 с/кадр в среднем) — идёт дальше. Жду её, держа ход открытым.
+  [итог 08:31 UTC] vertical_it.mp4 ГОТОВ -> Pod (1080×1920, 832 кадра = 27,7 с, 12,0 МБ, промахов 0, --check ок; mean −18,7 /
+  max −1,3 дБ). Кадры: «LIVELLO 28/449», «Blocchi rimasti», «LIVELLO 28 COMPLETATO!» (почти во всю ширину, не обрезано),
+  «PERFETTO!», «AVANTI», «Rigioca il livello» — ok. Лист: promo/video/meta/qa/sheet_vertical_it.jpg. Конвейер закончил.
+ИТОГ СЕССИЙ 30–31 (de/it) — ВСЁ ГОТОВО И В POD:
+  * перевод игры de/it (src/i18n/de.js, it.js; источник tools/i18n_de_it.py; Godot — /files/pod/godot_locale/de.po, it.po);
+    экран загрузки — тексты ошибок ещё и на es/pt/fr/de/it; 30 тестов зелёные;
+  * скриншоты promo/shots/{phone,desktop}_{de,it}_{1..4}.png (16);
+  * видео promo/video/{horizontal,vertical}_{de,it}.mp4 (4), мета и листы кадров — promo/video/meta/;
+  * тексты консоли promo/STORE_TEXTS_de_it.txt (+ что поменять в «Общем»);
+  * релизный архив /files/pod/release/shikaku_blocks_phaser_2026-12-27_de_it.zip; патч для GitHub
+    /files/pod/patches/de_it_vs_github_main_2026-12-27.patch (bash tools/make_patch.sh).
+  НЕ сделано (нет доступа): загрузка в консоль Яндекс Игр, пуш в GitHub, проверка уникальности названий, вычитка носителями.

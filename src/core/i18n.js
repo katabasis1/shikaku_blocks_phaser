@@ -4,8 +4,10 @@ import tr_ from '../i18n/tr.js';
 import es from '../i18n/es.js';
 import pt from '../i18n/pt.js';
 import fr from '../i18n/fr.js';
+import de from '../i18n/de.js';
+import it from '../i18n/it.js';
 import { Signal } from './signal.js';
-const TABLES = { en, tr: tr_, es, pt, fr }; // сессия 26: + es, pt (бразильский), fr
+const TABLES = { en, tr: tr_, es, pt, fr, de, it }; // сессия 26: + es, pt (бразильский), fr; сессия 30: + de, it
 let locale = 'ru';
 export const TranslationServer = {
   changed: new Signal(), // NOTIFICATION_TRANSLATION_CHANGED

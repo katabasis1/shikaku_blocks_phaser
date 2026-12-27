@@ -19,3 +19,12 @@ TODO: обложки с названием ru/en/tr (если понадобят
 [26.12.2026] ТЕКСТЫ СТРАНИЦЫ ИГРЫ (консоль, «Описание и продвижение»):
 - promo/STORE_TEXTS_ru_en_tr.txt — актуальные ru/en/tr (без отмены хода; сессия 29). В консоли заменить «Об игре» и «Как играть».
 - promo/STORE_TEXTS_es_pt_fr.txt — es/pt/fr (сессия 27) + что поменять в общих полях.
+
+[27.12.2026] НЕМЕЦКИЙ (de) И ИТАЛЬЯНСКИЙ (it), сессии 30–31:
+- promo/STORE_TEXTS_de_it.txt — название, SEO, «Об игре», короткое описание, «Как играть» для вкладок de/it консоли
+  + что поменять в общих полях (источник — tools/promo/store_texts.py, проверка «ок»).
+- promo/shots/{phone,desktop}_{de,it}_{1..4}.png — 16 скриншотов (phone 1080×1920, desktop 1920×1080).
+- promo/video/{horizontal,vertical}_{de,it}.mp4 — 4 ролика (снимает tools/promo/pipeline.sh; ход — promo/video/meta/pipeline.log).
+ВНИМАНИЕ: файлы STORE_TEXTS_ru_en_tr.txt, STORE_TEXTS_es_pt_fr.txt, скриншоты и видео ru/en/tr/es/pt/fr из записей выше
+остались в старых Pod и в этот Pod (vlt_se8GjQoXgC4Wc5) НЕ попали. Тексты es/pt/fr можно пересобрать:
+python3 tools/promo/store_texts.py --txt es,pt,fr; скриншоты/видео — tools/promo/run.mjs / pipeline.sh (см. HANDOFF).

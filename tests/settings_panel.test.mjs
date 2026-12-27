@@ -55,7 +55,7 @@ check(panel.vibration_toggle.visible === GameState.can_vibrate(), 'вибрац�
 const pills = [[panel.close_button, 'ГОТОВО'], [panel.reset_button, 'Сбросить прогресс'], [panel.confirm_reset_button, 'СБРОСИТЬ'],
   [panel.cancel_reset_button, 'ОТМЕНА'], [panel.rate_button, 'ОЦЕНИТЬ ИГРУ'],
   [panel.motion_button, GameState.reduce_motion ? 'Меньше движения: вкл' : 'Меньше движения: выкл']];
-for (const lang of ['en', 'tr', 'ru', 'es', 'pt', 'fr']) {
+for (const lang of ['en', 'tr', 'ru', 'es', 'pt', 'fr', 'de', 'it']) {
   TranslationServer.set_locale(lang);
   await frames(2);
   for (const [pb, id] of pills) check(pb.caption.text === tr(id), `${lang}: на таблетке «${pb.caption.text}», ждали «${tr(id)}»`);
@@ -91,6 +91,8 @@ GameState.level = Tutorial.LEVELS + 1;
 panel.open(SettingsPanel.Mode.SETTINGS);
 check(panel.rate_box.visible && panel.rate_button.tone === Tone.GOLD && panel.rate_button.text === 'ОЦЕНИТЬ ИГРУ', 'после обучения — золотая «Оценить игру»');
 await frames(2);
+// Сессия 30: дождаться конца появления карточки (масштаб 1) — иначе замер звезды зависел от числа кадров выше (языков в цикле).
+for (let i = 0; i < 120 && Math.abs(panel.card.scale.x - 1) > 1e-6; i++) await frames(1);
 const stars = panel.rate_stars.get_children();
 const btn = panel.rate_button.get_global_rect(), card = panel.card.get_global_rect();
 check(stars.length === 5 && stars.every((s) => s.mouse_filter === 2 && card.encloses(s.get_global_rect()) && s.get_global_rect().position.y < btn.position.y),

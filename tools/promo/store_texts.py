@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Тексты страницы игры в консоли Яндекс Игр для es / pt / fr (сессия 27) и их проверка.
-Источник правды — этот файл; для людей те же тексты лежат в promo/STORE_TEXTS_es_pt_fr.txt.
+"""Тексты страницы игры в консоли Яндекс Игр для es / pt / fr (сессия 27), de / it (сессия 30) и их проверка.
+Источник правды — этот файл; для людей те же тексты лежат в promo/STORE_TEXTS_es_pt_fr.txt и promo/STORE_TEXTS_de_it.txt
+(--txt de,it — напечатать блок для людей).
 Проверка (как Godot tools/promo_check.py, пункты 1–4): длины консоли (перевод строки — два знака), числа, абзацы, пункты и
 шаги — как в en из Godot docs/PROMO.md; механики, термины, поворот нажатием и правило трёх звёзд — словами перевода игры;
 без капса, ссылок, двойных пробелов; во французском — неразрывные пробелы перед : ! ? ; и внутри « ».
@@ -88,6 +89,61 @@ howto=f"""Remplis toute la grille avec des blocs.
 3. Touche un bloc pour le faire pivoter. Glisse le bloc sur son nombre.
 4. Une erreur brûle un cœur, et le bloc revient. Bloqué{NB}? Prends un indice.
 5. Réussis un niveau sans erreur ni indice pour obtenir 3 étoiles.""")
+# --- Сессия 30: немецкий (de) и итальянский (it). Термины — как в переводе игры (tools/i18n_de_it.py):
+# de «Spielfeld» (поле) / «Feld» (клетка), «Level», «Tagesrätsel», «Serie», «Tipp», «Herz», на «du», кавычки „?“;
+# it «griglia» / «casella», «livello», «sfida del giorno», «serie», «suggerimento», «cuore», на «tu», «?» в ёлочках.
+T["de"] = dict(
+name="Blöcke nach Zahlen",
+seo="Blöcke nach Zahlen ist ein entspannendes Logikrätsel. Fülle das Spielfeld so, dass jede Zahl zu einem Block ihrer Größe wird. 500 Level und ein Tagesrätsel.",
+about="""Blöcke nach Zahlen ist ein entspannendes Logikrätsel, in dem japanisches Shikaku auf Blockpuzzles trifft. Dabei trainierst du Logik und Konzentration.
+
+Jede Zahl auf dem Spielfeld ist die Größe eines Blocks: Eine 2 braucht einen Block aus zwei Feldern, eine 6 einen aus sechs. Ziehe und drehe die Blöcke, bis das Spielfeld voll ist. Leicht zu lernen, und jedes Level ist ein kleines Rätsel.
+
+Highlights:
+• 500 Level mit nur einer Lösung: reine Logik, kein Raten.
+• Das Spielfeld wächst von 4×4 auf 7×8, die Schwierigkeit steigt in Wellen.
+• 10 Kapitel mit neuen Farben und Regeln: Hindernisse, ein fester Block, farbige Felder und die Zahl „?“.
+• Ein Tagesrätsel, für alle gleich. Halte deine Serie!
+• Bestenlisten für Punkte und Serien.
+• 3 Sterne für ein Level ohne Fehler und Tipps.
+• Fehler kosten Herzen. Du steckst fest? Nimm einen Tipp.
+• Spiele auf Handy oder Computer: Dein Fortschritt wird gespeichert.
+
+Setze deinen ersten Block und stell deine Logik auf die Probe!""",
+short="Jede Zahl ist die Größe eines Blocks. Fülle das ganze Spielfeld!",
+howto="""Fülle das ganze Spielfeld mit Blöcken.
+
+1. Eine Zahl auf dem Spielfeld ist die Größe eines Blocks: Eine 4 braucht einen Block aus vier Feldern.
+2. Jeder Block deckt genau eine Zahl ab.
+3. Tippe auf einen Block, um ihn zu drehen. Zieh den Block auf seine Zahl.
+4. Ein Fehler kostet ein Herz, und der Block kehrt zurück. Du steckst fest? Nimm einen Tipp.
+5. Schaffe ein Level ohne Fehler und Tipps, um 3 Sterne zu bekommen.""")
+T["it"] = dict(
+name="Blocchi per numeri",
+seo="Blocchi per numeri è un rompicapo logico rilassante. Riempi la griglia: ogni numero diventa un blocco della sua dimensione. 500 livelli e una sfida del giorno.",
+about="""Blocchi per numeri è un rompicapo logico rilassante in cui lo shikaku giapponese incontra i puzzle a blocchi. Allena logica e attenzione.
+
+Ogni numero sulla griglia è la dimensione di un blocco: un 2 richiede un blocco di due caselle, un 6 uno di sei. Trascina e ruota i blocchi finché la griglia è piena. Iniziare è facile e ogni livello è un piccolo enigma.
+
+Caratteristiche:
+• 500 livelli, ognuno con una sola soluzione: pura logica, niente tentativi.
+• La griglia cresce da 4×4 a 7×8 e la difficoltà sale a ondate.
+• 10 capitoli con nuovi colori e regole: ostacoli, un blocco fisso, caselle colorate e il numero «?».
+• Una sfida del giorno, uguale per tutti. Non interrompere la serie!
+• Classifiche per punti e per serie.
+• 3 stelle per un livello senza errori né suggerimenti.
+• Ogni errore costa un cuore. Bloccato? Usa un suggerimento.
+• Gioca su telefono o computer: i tuoi progressi vengono salvati.
+
+Piazza il tuo primo blocco e metti alla prova la tua logica!""",
+short="Ogni numero è la dimensione di un blocco. Riempi tutta la griglia!",
+howto="""Riempi tutta la griglia con i blocchi.
+
+1. Un numero sulla griglia è la dimensione di un blocco: un 4 richiede un blocco di quattro caselle.
+2. Ogni blocco copre esattamente un numero.
+3. Tocca un blocco per ruotarlo. Trascina il blocco sul suo numero.
+4. Un errore costa un cuore e il blocco torna indietro. Bloccato? Usa un suggerimento.
+5. Completa un livello senza errori né suggerimenti per ottenere 3 stelle.""")
 LIMITS = dict(name=50, seo=160, about=1000, short=70, howto=1000)
 
 
@@ -99,12 +155,17 @@ def main():
     nums = lambda s: sorted(re.findall(r"\d+", s))
     MECH = {'es': ['obstáculos', 'bloque fijo', 'casillas de colores', 'el número «?»'],
             'pt': ['obstáculos', 'bloco fixo', 'casas coloridas', 'o número “?”'],
-            'fr': ['obstacles', 'bloc fixe', 'cases colorées', 'le nombre « ? »']}
+            'fr': ['obstacles', 'bloc fixe', 'cases colorées', 'le nombre « ? »'],
+            'de': ['Hindernisse', 'fester Block', 'farbige Felder', 'die Zahl „?“'],
+            'it': ['ostacoli', 'blocco fisso', 'caselle colorate', 'il numero «?»']}
     TERMS = {'es': ['pista', 'corazon', 'reto diario', 'racha', 'casilla'], 'pt': ['dica', 'cora', 'desafio diário', 'sequência', 'casas'],
-             'fr': ['indice', 'cœur', 'défi du jour', 'série', 'case']}
-    ROT = {'es': 'Toca un bloque para girarlo', 'pt': 'Toque num bloco para girá-lo', 'fr': 'Touche un bloc pour le faire pivoter'}
-    STAR = {'es': 'sin errores ni pistas', 'pt': 'sem erros nem dicas', 'fr': 'sans erreur ni indice'}
-    i18n = {l: open(os.path.join(PORT, f'src/i18n/{l}.js'), encoding='utf-8').read() + open(os.path.join(PORT, 'tools/i18n_es_pt_fr.py'), encoding='utf-8').read() for l in T}
+             'fr': ['indice', 'cœur', 'défi du jour', 'série', 'case'],
+             'de': ['Tipp', 'Herz', 'Tagesrätsel', 'Serie', 'Feld'], 'it': ['suggeriment', 'cuore', 'sfida del giorno', 'serie', 'casell']}
+    ROT = {'es': 'Toca un bloque para girarlo', 'pt': 'Toque num bloco para girá-lo', 'fr': 'Touche un bloc pour le faire pivoter',
+           'de': 'Tippe auf einen Block, um ihn zu drehen', 'it': 'Tocca un blocco per ruotarlo'}
+    STAR = {'es': 'sin errores ni pistas', 'pt': 'sem erros nem dicas', 'fr': 'sans erreur ni indice', 'de': 'ohne Fehler und Tipps', 'it': 'senza errori né suggerimenti'}
+    TOOL = lambda l: 'tools/i18n_de_it.py' if l in ('de', 'it') else 'tools/i18n_es_pt_fr.py'  # сессия 30
+    i18n = {l: open(os.path.join(PORT, f'src/i18n/{l}.js'), encoding='utf-8').read() + open(os.path.join(PORT, TOOL(l)), encoding='utf-8').read() for l in T}
     bad = []
     for l, d in T.items():
         for k, lim in LIMITS.items():
@@ -130,11 +191,26 @@ def main():
             for k, s in d.items():
                 for m in re.finditer(r"(?<=[^\s\u00a0«])[:!?;»]|«(?=[^\u00a0])", s):
                     if s[m.start()] == '«' or s[m.start()-1] != '\u00a0': bad.append(f'fr {k}: нет неразрывного пробела у «{s[max(0,m.start()-8):m.start()+2]}»')
-    print('\n'.join(bad) if bad else 'проверка текстов es/pt/fr: ок')
+    print('\n'.join(bad) if bad else 'проверка текстов es/pt/fr/de/it: ок')
     for l, d in T.items():
         print(l + ": " + ", ".join(f"{k} {len(d[k]) + d[k].count(chr(10))}/{lim}" for k, lim in LIMITS.items()))
     return 1 if bad else 0
 
 
+FIELDS = [('name', 'Название'), ('seo', 'Описание для SEO'), ('about', 'Об игре'), ('short', 'Короткое описание'),
+          ('howto', 'Как играть')]
+
+
+def txt(langs):  # сессия 30: блок для людей (promo/STORE_TEXTS_<langs>.txt), поле за полем
+    out = []
+    for l in langs:
+        for k, title in FIELDS:
+            out += [f'=== {l} · {title} ({len(T[l][k]) + T[l][k].count(chr(10))}/{LIMITS[k]}) ===', T[l][k], '']
+    return '\n'.join(out)
+
+
 if __name__ == "__main__":
+    if '--txt' in sys.argv:
+        print(txt(sys.argv[sys.argv.index('--txt') + 1].split(',')))
+        sys.exit(0)
     sys.exit(main())

@@ -11,6 +11,7 @@ import { Viewport, Input, InputEventMouseButton, InputEventMouseMotion, DEVICE_I
   MOUSE_BUTTON_MASK_LEFT } from '../../src/gd/input.js';
 import { load } from '../../src/gd/resources.js';
 import { GameState } from '../../src/autoload/game_state.js';
+import { TranslationServer } from '../../src/core/i18n.js';
 import { Audio } from '../../src/autoload/audio.js';
 import { Quality, HIGH } from '../../src/autoload/quality.js';
 import { Transition } from '../../src/autoload/transition.js';
@@ -154,7 +155,7 @@ export const Promo = {
     game.coach.countdown = 1.0e9;
     await this.wait(SHOT_SETTLE_WAIT - 4 / this.fps);
     for (let i = 0; i < 4; i++) { this._step(true); await new Promise((r) => setTimeout(r, 0)); }
-    return { level: GameState.level, placed, want, total: game.level_data.solution.length, lang: GameState.language };
+    return { level: GameState.level, placed, want, total: game.level_data.solution.length, lang: TranslationServer.get_locale() }; // сессия 30: было GameState.language (нет такого поля -> undefined в логе)
   },
   solution_move(game) {
     const s = game.solve(game.placed_rects(), game.remaining_pieces());
