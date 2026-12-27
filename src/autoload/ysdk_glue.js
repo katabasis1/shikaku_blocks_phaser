@@ -172,7 +172,8 @@ export function installGlue() {
 	};
 	// 21.7 (сессия 37): платежи. Каталог -> «catalog», покупки игрока -> «purchases» (их нет без входа в аккаунт —
 	// тогда «purchases_failed», магазин всё равно открыт), оплата -> «purchase». Новый SDK — ysdk.payments, старый —
-	// ysdk.getPayments(). Цена — как в каталоге (price «100 YAN», priceValue, код и картинка валюты).
+	// ysdk.getPayments(). Цена — как в каталоге (price «100 RUB», priceValue, код валюты). Значок валюты
+	// (getPriceCurrencyImage) не берём: с сессии 44 цена в игре — только текстом, с названием валюты из SDK.
 	B.payments = null;
 	function purchaseList(list) {
 		var out = [];
@@ -204,10 +205,8 @@ export function installGlue() {
 				list = list || [];
 				for (var i = 0; i < list.length; i++) {
 					var it = list[i] || {};
-					var img = "";
-					try { img = it.getPriceCurrencyImage ? String(it.getPriceCurrencyImage("medium") || "") : ""; } catch (e) {}
 					out.push({ id: String(it.id || ""), title: String(it.title || ""), price: String(it.price || ""),
-						value: String(it.priceValue || ""), currency: String(it.priceCurrencyCode || ""), currency_image: img });
+						value: String(it.priceValue || ""), currency: String(it.priceCurrencyCode || "") });
 				}
 				push("catalog", out);
 				B.loadPurchases();

@@ -2,8 +2,9 @@
 // Нужна промо-сборка (ENTRY=tools/promo/entry.js OUT_DIR=dist_promo bun tools/build.mjs --debug) и /tmp/chrome/chromium.
 //   node tools/ui_shot.mjs [--out /tmp/ui] [--lang ru,de] [--fmt phone,desktop] [--mode settings|pause]
 // -> <out>/<fmt>_<lang>_<mode>_{closed,open}.png: окно настроек, затем с открытым списком языков.
-// Сессия 40: --mode shop — меню с «МАГАЗИНОМ» и окно магазина (каталог подставлен, значок валюты — рисованный data:)
-// -> <fmt>_<lang>_shop_{menu,open,owned,text}.png: меню; окно со значком; «Без рекламы» куплено + итог; цены строкой.
+// Сессия 40: --mode shop — меню с «МАГАЗИНОМ» и окно магазина (каталог подставлен; с сессии 44 цена — только текстом)
+// -> <fmt>_<lang>_shop_{menu,open,owned,long}.png: меню; окно; «Без рекламы» куплено + итог; длинные цены и подменённая
+// валюта (12 490 KZT, 199 MOCK, 1359 RUB; сессия 45 — RUB, как у живого Яндекса).
 // В консоль — замеры настоящими шрифтами: название в колонке, описание, цена/«КУПЛЕНО» в кнопке, карточка в экране.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -29,19 +30,14 @@ const srv = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json' }[ext] || 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
 });
-// Окно магазина (сессия 40): каталог как от ysdk_glue.js, значок валюты — кружок на холсте (data:, без сети).
+// Окно магазина (сессия 40): каталог как от ysdk_glue.js.
 const SHOP_SETUP = `(() => { const S = window.__shikaku, Shop = window.__shop;
-  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = '#ffcc33'; g.beginPath(); g.arc(32, 32, 30, 0, Math.PI * 2); g.fill();
-  g.lineWidth = 6; g.strokeStyle = '#d9971a'; g.stroke(); g.fillStyle = '#8a5a00'; g.font = 'bold 34px sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Я', 32, 34);
-  window.__coin = c.toDataURL('image/png');
   Shop.catalog = new Map(); Shop.ready = false; Shop.pending = '';
   S.GameState.no_ads = false;
   Shop.on_catalog([
-    { id: 'no_ads', title: 'Без рекламы', price: '99 YAN', value: '99', currency: 'YAN', currency_image: window.__coin },
-    { id: 'hints_10', title: '10 подсказок', price: '49 YAN', value: '49', currency: 'YAN', currency_image: window.__coin },
-    { id: 'hearts_5', title: '5 сердец', price: '29 YAN', value: '29', currency: 'YAN', currency_image: window.__coin }]);
+    { id: 'no_ads', title: 'Без рекламы', price: '99 RUB', value: '99', currency: 'RUB' },
+    { id: 'hints_10', title: '10 подсказок', price: '49 RUB', value: '49', currency: 'RUB' },
+    { id: 'hearts_5', title: '5 сердец', price: '29 RUB', value: '29', currency: 'RUB' }]);
   return Shop.is_open(); })()`;
 // Замеры окна настоящими шрифтами (браузер меряет холстом): что не влезло — в список bad.
 const SHOP_MEASURE = `(() => { const S = window.__shikaku, m = S.SceneTree.current_scene, p = m.shop_panel, bad = [], info = [];
@@ -53,9 +49,9 @@ const SHOP_MEASURE = `(() => { const S = window.__shikaku, m = S.SceneTree.curre
     if (tw > r.title.size.x + 0.5) bad.push(id + ': название ' + tw.toFixed(0) + ' > ' + r.title.size.x);
     if (r.stock.visible && w(r.stock, r.stock.text) > r.stock.size.x + 0.5) bad.push(id + ': запас');
     const b = r.price; if (b.visible) { const cap = b.caption, cw = w(cap, cap.text);
-      const right = b.coin.visible ? b.coin.position.x + b.coin.size.x : cap.position.x + (cap.size.x + cw) / 2;
-      info.push('  цена «' + cap.text + '» ' + cw.toFixed(0) + ' @' + cap.get_theme_font_size('font_size') + (b.coin.visible ? ' +значок до ' + right.toFixed(0) : '') + ' / ' + b.size.x);
-      if (right > b.size.x - 8) bad.push(id + ': цена до ' + right.toFixed(0)); }
+      const left = cap.position.x + (cap.size.x - cw) / 2, right = left + cw;
+      info.push('  цена «' + cap.text + '» ' + cw.toFixed(0) + ' @' + cap.get_theme_font_size('font_size') + ' от ' + left.toFixed(0) + ' до ' + right.toFixed(0) + ' / ' + b.size.x);
+      if (left < 8 || right > b.size.x - 8) bad.push(id + ': цена «' + cap.text + '» ' + left.toFixed(0) + '…' + right.toFixed(0)); }
     if (r.owned.visible && w(r.owned, r.owned.text) > r.owned.size.x - 24) bad.push(id + ': КУПЛЕНО ' + w(r.owned, r.owned.text).toFixed(0) + ' @' + r.owned.get_theme_font_size('font_size'));
     const rr = r.row.get_global_rect(); if (!card.encloses(rr)) bad.push(id + ': строка вне карточки'); }
   if (w(p.title_label, p.title_label.text) > p.title_label.size.x) bad.push('заголовок');
@@ -77,14 +73,15 @@ async function shop_shots(cdp, fmt, lang) {
   await sleep(1200);
   fs.writeFileSync(path.join(out, `${fmt}_${lang}_shop_owned.png`), await cdp.screenshot('png'));
   const m2 = JSON.parse(await cdp.eval(SHOP_MEASURE));
-  await cdp.eval(`(() => { const Shop = window.__shop; window.__shikaku.GameState.no_ads = false;
-    Shop.on_catalog([...Shop.catalog.values()].map((i) => Object.assign({}, i, { currency_image: '' }))); })()`);
+  await cdp.eval(`(() => { const Shop = window.__shop, P = { no_ads: '12 490 KZT', hints_10: '199 MOCK', hearts_5: '1359 RUB' };
+    window.__shikaku.GameState.no_ads = false;
+    Shop.on_catalog([...Shop.catalog.values()].map((i) => Object.assign({}, i, { price: P[i.id] }))); })()`);
   await sleep(800);
-  fs.writeFileSync(path.join(out, `${fmt}_${lang}_shop_text.png`), await cdp.screenshot('png'));
+  fs.writeFileSync(path.join(out, `${fmt}_${lang}_shop_long.png`), await cdp.screenshot('png'));
   const m3 = JSON.parse(await cdp.eval(SHOP_MEASURE));
   await cdp.eval('window.__shikaku.SceneTree.current_scene.shop_panel.close()');
   console.log(fmt, lang, 'shop', 'открыт', open, 'не влезло:', JSON.stringify([...m1.bad, ...m2.bad, ...m3.bad]));
-  for (const l of [...m1.info, '-- куплено:', ...m2.info, '-- строкой:', ...m3.info]) console.log('   ', l);
+  for (const l of [...m1.info, '-- куплено:', ...m2.info, '-- длинные цены:', ...m3.info]) console.log('   ', l);
 }
 await new Promise((r) => srv.listen(8791, '127.0.0.1', r));
 const cdp = await launch({ port: 9231 });

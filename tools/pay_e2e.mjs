@@ -1,14 +1,14 @@
 // Сессия 41: покупки в настоящем браузере (headless Chromium) с поддельным SDK Яндекса (tools/fake_ysdk.js вместо /sdk.js).
 // Проверяет связку игра <-> ysdk_glue.js <-> SDK: каталог, кнопка «МАГАЗИН», оплата НАСТОЯЩИМИ кликами мышью, consumePurchase,
 // облако, восстановление после закрытия игры до ответа оплаты, повторный токен, новое устройство, старый API getPayments,
-// значок валюты (с CORS — картинка, без CORS — строка цены), платежей нет -> кнопки нет. Затем — релизная сборка
-// (минифицированная, без window.__shikaku): те же клики по координатам из отладочной, итог — по журналу SDK и сохранению.
+// цена текстом с названием валюты из SDK (сессия 44: значка нет; подмена валюты, как Currency mock в debug-панели,
+// видна в цене), платежей нет -> кнопки нет. Затем — релизная сборка (минифицированная, без window.__shikaku): те же
+// клики по координатам из отладочной, итог — по журналу SDK и сохранению.
 // Нужны обе сборки и Chromium (tools/setup_env.sh):
 //   OUT_DIR=dist_dbg bun tools/build.mjs --debug && bun tools/build.mjs && node tools/pay_e2e.mjs [--shots ПАПКА]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
 import { launch } from './promo/cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -20,7 +20,7 @@ const W = 720, H = 1280;
 let ok = 0, bad = 0;
 const check = (name, cond, extra = '') => { if (cond) ok++; else { bad++; console.log('FAIL', name, extra); } };
 
-// Игра: /sdk.js — поддельный SDK. Значок валюты — другой источник (localhost), с CORS и без.
+// Игра: /sdk.js — поддельный SDK.
 function serve(dir, port) {
   const srv = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
@@ -34,16 +34,6 @@ function serve(dir, port) {
   });
   return new Promise((r) => srv.listen(port, '127.0.0.1', () => r(srv)));
 }
-const COIN = '/tmp/e2e_coin.png';
-execSync(`convert -size 64x64 xc:none -fill '#ffcc33' -stroke '#d9971a' -strokewidth 5 -draw 'circle 32,32 32,4' ${COIN}`);
-const coin_srv = http.createServer((req, res) => {
-  const h = { 'Content-Type': 'image/png' };
-  if (req.url.startsWith('/coin.png')) h['Access-Control-Allow-Origin'] = '*';
-  res.writeHead(200, h); res.end(fs.readFileSync(COIN));
-});
-await new Promise((r) => coin_srv.listen(8797, '127.0.0.1', r));
-const COIN_OK = 'http://localhost:8797/coin.png', COIN_NOCORS = 'http://localhost:8797/coin_nocors.png';
-
 // До скриптов страницы: прогресс после обучения (иначе свежий запуск открывает обучение, а не меню) и счётчик целей Метрики.
 const PRELOAD = `(() => { try { if (!localStorage.getItem('shikaku_blocks/save.cfg') && !localStorage.getItem('e2e_no_seed'))
   localStorage.setItem('shikaku_blocks/save.cfg', JSON.stringify({ progress: { version: 10, level: 6, tutorial: 65535,
@@ -109,22 +99,24 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PRELOAD });
 const URL_DBG = 'http://127.0.0.1:8795/index.html', URL_REL = 'http://127.0.0.1:8796/index.html';
 try {
   // 1. Запуск: каталог, кнопка «МАГАЗИН», чужой товар не показан.
-  await fresh(cdp, URL_DBG, { coin: COIN_OK });
+  await fresh(cdp, URL_DBG, {});
   await menu_ready(cdp);
   let st = await fake(cdp);
   check('запуск: getCatalog и getPurchases', calls(st, 'getCatalog').length === 1 && calls(st, 'getPurchases').length === 1, JSON.stringify(st.log));
-  check('запуск: значок валюты запрошен', calls(st, 'getPriceCurrencyImage').length >= 3);
+  check('запуск: значок валюты не запрашивается (цена текстом)', calls(st, 'getPriceCurrencyImage').length === 0);
   await shot(cdp, '1_menu');
   // В релизной сборке нет «ЛАБОРАТОРИИ» (только отладка) — колонна ниже: точка «МАГАЗИНА» для релиза по column_layout.
   points.shop_button_release = await cdp.eval(`(${CENTER}, (() => { const m = ${M}, Menu = m.constructor, b = m.shop_button;
     const c = window.__e2e_center(b), S = window.__shikaku, cv = S.game.canvas, k = cv.width / cv.getBoundingClientRect().width;
     const dy = Menu.column_layout(true, false).shop - Menu.column_layout(true, m.lab_button !== null).shop;
     return [c.x, c.y + dy * (b.get_global_rect().size.y / b.size.y) * S.root.zoom / k]; })())`);
-  // 2. Окно: три строки, значок валюты загружен (CORS), цель shop.
+  // 2. Окно: три строки, цена текстом с названием валюты, значка нет, цель shop.
   await open_shop(cdp);
   const rows = await cdp.eval(`[...${M}.shop_panel.rows.entries()].filter(([id, r]) => r.row.visible).map(([id]) => id).join(',')`);
   check('окно: строки no_ads,hints_10,hearts_5 (gold_100 нет)', rows === 'no_ads,hints_10,hearts_5', rows);
-  check('окно: значок валюты из SDK загружен', await cdp.eval(`${price('hints_10')}.coin.visible && ${price('hints_10')}.caption.text === '49'`),
+  check('окно: цены текстом из SDK (99 / 49 / 29 RUB), без значка валюты', await cdp.eval(`['no_ads', 'hints_10', 'hearts_5']
+    .map((id) => ${M}.shop_panel.rows.get(id).price).every((b, i) => b.caption.text === ['99 RUB', '49 RUB', '29 RUB'][i]
+      && b.find_children('*', 'TextureRect', true, false).length === 0)`),
     await cdp.eval(`${price('hints_10')}.caption.text`));
   check('Метрика: цель shop', has_goal(await goals(cdp), 'shop'));
   await shot(cdp, '2_shop_open');
@@ -201,14 +193,14 @@ try {
   await cdp.navigate(URL_DBG);
   await cdp.waitFor(`window.__shikaku && ${M} && ${GS}.no_ads === true`, 30000).catch(() => {});
   check('новое устройство без облака: «Без рекламы» из getPurchases', await cdp.eval(`${GS}.no_ads === true`));
-  // 9. Старый API (ysdk.getPayments) и значок без CORS -> строка цены.
-  await fresh(cdp, URL_DBG, { api: 'old', coin: COIN_NOCORS });
+  // 9. Старый API (ysdk.getPayments) и подменённая валюта (как Currency mock в debug-панели) -> её код в цене.
+  await fresh(cdp, URL_DBG, { api: 'old', currency: 'MOCK' });
   await menu_ready(cdp);
   st = await fake(cdp);
   check('старый API: getPayments -> каталог', calls(st, 'getPayments').length === 1 && calls(st, 'getCatalog').length === 1);
   await open_shop(cdp);
   await sleep(1000);
-  check('значок без CORS: строка цены «49 YAN»', await cdp.eval(`!${price('hints_10')}.coin.visible && ${price('hints_10')}.caption.text === '49 YAN'`),
+  check('подмена валюты: цена «49 MOCK»', await cdp.eval(`${price('hints_10')}.caption.text === '49 MOCK'`),
     await cdp.eval(`${price('hints_10')}.caption.text`));
   await shot(cdp, '5_price_text');
   // 10. Платежей нет: кнопки «МАГАЗИН» нет.
@@ -221,7 +213,7 @@ try {
 
   // --- Релизная сборка: те же клики по координатам, итог — по журналу SDK и сохранению ---
   cdp.console.length = 0;
-  await fresh(cdp, URL_REL, { coin: COIN_OK });
+  await fresh(cdp, URL_REL, {});
   await cdp.waitFor(`window.__fake.state().log.some((e) => e[0] === 'getPurchases')`, 120000);
   check('релиз: дерево игры скрыто', await cdp.eval('window.__shikaku === undefined'));
   await sleep(2500); // кнопка проявляется
@@ -241,6 +233,6 @@ try {
   check('релиз: нет исключений в консоли', ex_rel.length === 0, ex_rel.slice(0, 5).join('\n'));
 } catch (e) {
   bad++; console.log('FAIL исключение', e.message); console.log(cdp.console.slice(-15).join('\n'));
-} finally { cdp.close(); srv_dbg.close(); srv_rel.close(); coin_srv.close(); }
+} finally { cdp.close(); srv_dbg.close(); srv_rel.close(); }
 console.log(`pay_e2e: ok ${ok}, bad ${bad}`);
 process.exit(bad ? 1 : 0);

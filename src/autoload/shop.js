@@ -30,7 +30,7 @@ export const Shop = {
   _bridge: null,
   ready: false, // каталог получен
   error: '', // почему платежей нет (pay_failed)
-  catalog: new Map(), // id -> {id, title, price, value, currency, currency_image}
+  catalog: new Map(), // id -> {id, title, price, value, currency}
   pending: '', // id товара, оплату которого ждём
   last_result: '',
 
@@ -63,8 +63,7 @@ export const Shop = {
       if (!isDict(it)) continue;
       const id = s(it.id);
       if (!PRODUCTS[id]) continue;
-      Shop.catalog.set(id, { id, title: s(it.title), price: s(it.price), value: s(it.value), currency: s(it.currency),
-        currency_image: s(it.currency_image) });
+      Shop.catalog.set(id, { id, title: s(it.title), price: s(it.price), value: s(it.value), currency: s(it.currency) });
     }
     Shop.ready = true;
     Shop.error = '';

@@ -218,8 +218,8 @@ GameState.reset_progress();
   const saved_shop = [Shop._bridge, Shop.ready, Shop.error, Shop.catalog, Shop.pending];
   Shop._bridge = null; Shop.ready = false; Shop.error = ''; Shop.catalog = new Map(); Shop.pending = '';
   const J = (v) => JSON.stringify(v);
-  const CATALOG = [{ id: 'no_ads', price: '99 YAN', value: '99', currency: 'YAN', currency_image: '' },
-    { id: 'hints_10', price: '49 YAN', value: '49', currency: 'YAN', currency_image: '' }];
+  const CATALOG = [{ id: 'no_ads', price: '99 RUB', value: '99', currency: 'RUB' },
+    { id: 'hints_10', price: '49 RUB', value: '49', currency: 'RUB' }];
   check(J(Menu.column_layout(false, false)) === J({ play: 730, daily: 894, levels: 1024 })
     && Menu.column_layout(false, true).lab === Menu.LAB_RECT.position.y, `колонна без магазина — как в menu.tscn: ${J(Menu.column_layout(false, true))}`);
   for (const lab of [false, true]) {
@@ -241,7 +241,7 @@ GameState.reset_progress();
   check(!sb.visible && J(col()) === J(want(false)), `платежей нет — «МАГАЗИНА» нет, колонна как в menu.tscn: ${col()}`);
   const fake = fake_bridge();
   Shop.attach(fake);
-  Shop.on_catalog([{ id: 'gold_100', price: '1 YAN' }]);
+  Shop.on_catalog([{ id: 'gold_100', price: '1 RUB' }]);
   check(fake.other.includes('initPayments') && !sb.visible && J(col()) === J(want(false)), 'в каталоге нет наших товаров — кнопки нет');
   Shop.on_catalog(CATALOG);
   check(sb.visible && sb.modulate.a === 0 && J(col()) === J(want(true)), `каталог при открытом меню: кнопка проявляется, колонна поднята: ${col()} ${sb.modulate.a}`);

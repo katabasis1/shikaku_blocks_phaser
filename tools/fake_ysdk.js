@@ -6,12 +6,14 @@
 //         'hang' — оплата прошла на «сервере», но ответ в игру не пришёл (игру закрыли до ответа).
 //   consume: 'ok' | 'fail' — consumePurchase падает (покупка остаётся в getPurchases).
 //   api: 'new' — ysdk.payments; 'old' — ysdk.getPayments(); 'none' — платежей нет (магазин должен быть скрыт).
-//   coin: адрес картинки валюты (getPriceCurrencyImage); '' — нет адреса.
+//   currency: '' — валюта как у живого Яндекса (RUB; сессия 45, раньше YAN); иначе код подменённой валюты, как Currency mock в debug-панели Яндекса:
+//         price «<цена> <код>», priceCurrencyCode — этот код (сессия 44; раньше здесь был coin — адрес значка валюты).
+//   getPriceCurrencyImage есть, как у настоящего SDK, и пишется в журнал: игра с сессии 44 его не вызывает.
 (function () {
   var KEY = 'fake_ysdk';
   function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
   var st = load();
-  var DEF = { cloud: {}, owned: [], log: [], mode: 'ok', consume: 'ok', api: 'new', coin: '', seq: 0, lang: 'ru', banner: false,
+  var DEF = { cloud: {}, owned: [], log: [], mode: 'ok', consume: 'ok', api: 'new', currency: '', seq: 0, lang: 'ru', banner: false,
     writes: 0 };
   for (var k in DEF) if (st[k] === undefined) st[k] = DEF[k];
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
@@ -21,10 +23,10 @@
 
   // Каталог как в консоли: три наших товара и один чужой (игра должна его не показывать).
   var CATALOG = [
-    { id: 'no_ads', title: 'Без рекламы', description: 'Навсегда', price: '99 YAN', priceValue: '99', priceCurrencyCode: 'YAN' },
-    { id: 'hints_10', title: '10 подсказок', description: '', price: '49 YAN', priceValue: '49', priceCurrencyCode: 'YAN' },
-    { id: 'hearts_5', title: '5 сердец', description: '', price: '29 YAN', priceValue: '29', priceCurrencyCode: 'YAN' },
-    { id: 'gold_100', title: 'Чужой товар', description: '', price: '10 YAN', priceValue: '10', priceCurrencyCode: 'YAN' }];
+    { id: 'no_ads', title: 'Без рекламы', description: 'Навсегда', price: '99 RUB', priceValue: '99', priceCurrencyCode: 'RUB' },
+    { id: 'hints_10', title: '10 подсказок', description: '', price: '49 RUB', priceValue: '49', priceCurrencyCode: 'RUB' },
+    { id: 'hearts_5', title: '5 сердец', description: '', price: '29 RUB', priceValue: '29', priceCurrencyCode: 'RUB' },
+    { id: 'gold_100', title: 'Чужой товар', description: '', price: '10 RUB', priceValue: '10', priceCurrencyCode: 'RUB' }];
 
   var payments = {
     getCatalog: function () {
@@ -32,7 +34,8 @@
       return later(50, function (res) {
         res(CATALOG.map(function (p) {
           var o = {}; for (var k in p) o[k] = p[k];
-          o.getPriceCurrencyImage = function (size) { log('getPriceCurrencyImage', size); return st.coin; };
+          if (st.currency) { o.price = o.priceValue + ' ' + st.currency; o.priceCurrencyCode = st.currency; }
+          o.getPriceCurrencyImage = function (size) { log('getPriceCurrencyImage', size); return 'https://yastatic.net/currency.png'; };
           return o;
         }));
       });

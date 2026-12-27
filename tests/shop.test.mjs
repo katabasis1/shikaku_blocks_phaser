@@ -61,13 +61,13 @@ const fresh_state = () => {
 };
 const saved_shop = () => { const c = Storage.load(GameState.SAVE_PATH); return c && c.progress ? c.progress.shop : null; };
 const goal = (id) => Analytics.last(id).params;
-// Каталог как его отдаёт ysdk_glue.js (initPayments) + мусор и чужие товары.
+// Каталог как его отдаёт ysdk_glue.js (initPayments) + мусор, чужие товары и лишнее поле (currency_image — до сессии 44).
 const CATALOG = [
-  { id: 'hearts_5', title: '5 сердец', price: '30 YAN', value: '30', currency: 'YAN', currency_image: 'https://y/yan.png' },
-  { id: 'gold_100', title: 'чужой товар', price: '10 YAN', value: '10', currency: 'YAN', currency_image: '' },
+  { id: 'hearts_5', title: '5 сердец', price: '30 RUB', value: '30', currency: 'RUB', currency_image: 'https://y/yan.png' },
+  { id: 'gold_100', title: 'чужой товар', price: '10 RUB', value: '10', currency: 'RUB', currency_image: '' },
   null, 'мусор', { title: 'без id' },
-  { id: 'no_ads', title: 'Без рекламы', price: '99 YAN', value: '99', currency: 'YAN', currency_image: '' },
-  { id: 'hints_10', title: '10 подсказок', price: 49, value: 49, currency: 'YAN' },
+  { id: 'no_ads', title: 'Без рекламы', price: '99 RUB', value: '99', currency: 'RUB', currency_image: '' },
+  { id: 'hints_10', title: '10 подсказок', price: 49, value: 49, currency: 'RUB' },
 ];
 
 // ---------- 1. Без платежей магазина нет ----------
@@ -92,8 +92,10 @@ check(Shop.ready && Shop.is_open() && Shop.error === '' && changed === 1, 'ка�
 check(J(Shop.items().map((i) => i.id)) === J(Shop.ORDER), 'каталог: только наши id, порядок ORDER: ' + J(Shop.items().map((i) => i.id)));
 {
   const h = Shop.catalog.get('hints_10'), r = Shop.catalog.get('hearts_5');
-  check(h.price === '49' && h.value === '49' && h.currency_image === '' && h.title === '10 подсказок', 'каталог: поля строками ' + J(h));
-  check(r.price === '30 YAN' && r.currency === 'YAN' && r.currency_image === 'https://y/yan.png', 'каталог: цена и валюта как есть');
+  check(h.price === '49' && h.value === '49' && h.title === '10 подсказок', 'каталог: поля строками ' + J(h));
+  // Сессия 44: значок валюты не нужен (цена — текстом), лишнее поле из каталога не берём.
+  check(r.price === '30 RUB' && r.currency === 'RUB' && J(Object.keys(r)) === J(['id', 'title', 'price', 'value', 'currency']),
+    'каталог: цена и валюта как есть, без значка валюты ' + J(r));
 }
 Shop.on_catalog([{ id: 'gold_100', title: 'x' }]);
 check(Shop.ready && !Shop.is_open() && Shop.items().length === 0 && !Shop.can_buy('hints_10'), 'каталог без наших товаров: магазин скрыт');
@@ -289,7 +291,7 @@ check(GameState.stock_left('hints') === 10 && Shop.last_result === 'ok', 'соб
 YSDK._handle_event('pay_failed', 'UNAVAILABLE');
 check(!Shop.is_open(), 'событие pay_failed: магазин скрыт');
 {
-  const qb = make_bridge([['catalog', [{ id: 'no_ads', title: 'Без рекламы', price: '99 YAN' }]], ['purchases', [{ id: 'no_ads', token: 'q1' }]]]);
+  const qb = make_bridge([['catalog', [{ id: 'no_ads', title: 'Без рекламы', price: '99 RUB' }]], ['purchases', [{ id: 'no_ads', token: 'q1' }]]]);
   YSDK._bridge = qb; Shop._bridge = qb;
   YSDK._poll_events();
   check(Shop.is_open() && J(Shop.items().map((i) => i.id)) === J(['no_ads']) && GameState.no_ads && calls(qb, 'hideBanner').length === 1,

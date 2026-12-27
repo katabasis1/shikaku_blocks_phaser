@@ -1,7 +1,7 @@
 // Окно магазина (21.7, сессия 40; в Godot нет — только порт). ShopPanel (scenes/ui/shop_panel.js) в рукописной сцене
 // shop_panel.tscn: строки по каталогу (порядок Shop.ORDER, товара нет в каталоге — строки нет), иконки, названия с
-// набором (%d), «В запасе: N» у расходуемых, цена — PriceButton: значок валюты из SDK (CurrencyIcon: загрузка, кеш по
-// адресу, ошибка) или строка цены Яндекса; покупка с кнопки (ждём оплату — цены выключены, «ГОТОВО» и Esc работают),
+// набором (%d), «В запасе: N» у расходуемых, цена — PriceButton: только текст, сумма и название валюты из SDK
+// (сессия 44; подмена валюты — как есть, длинная цена ужимается); покупка с кнопки (ждём оплату — цены выключены, «ГОТОВО» и Esc работают),
 // итог («Спасибо за покупку!» / «Покупка не прошла»), запас обновлён и «подпрыгнул», «Без рекламы» — «КУПЛЕНО»;
 // итог при закрытом окне не показывается; платежи отвалились — окно закрыто; смена языка на лету; цель shop: open;
 // на 8 языках названия влезают в колонку (не мельче TITLE_MIN), «КУПЛЕНО» — в кнопку, карточка — в экран 1280.
@@ -20,7 +20,7 @@ import { Audio } from '../src/autoload/audio.js';
 import { Analytics } from '../src/autoload/analytics.js';
 import { Shop } from '../src/autoload/shop.js';
 import { ShopPanel } from '../src/scenes/ui/shop_panel.js';
-import { PriceButton, CurrencyIcon } from '../src/scripts/price_button.js';
+import { PriceButton } from '../src/scripts/price_button.js';
 import { PillButton, Tone } from '../src/scripts/pill_button.js';
 
 let ok = 0, bad = 0;
@@ -44,17 +44,19 @@ const calls = (b, name) => b.calls.filter((c) => c[0] === name);
 const fresh = () => {
   Shop._bridge = null; Shop.ready = false; Shop.error = ''; Shop.catalog = new Map(); Shop.pending = ''; Shop.last_result = '';
   GameState.no_ads = false; GameState.shop_paid = new Map(); GameState.shop_spent = { hints: 0, revives: 0 };
-  CurrencyIcon.clear(); CurrencyIcon.loader = null;
 };
-// Загрузчик значков под контролем теста: запросы копятся, ответ — вручную.
-const loads = [];
-const manual_loader = (url, ok_cb, fail_cb) => { loads.push({ url, ok: ok_cb, fail: fail_cb }); };
-const ICON_URL = 'https://yastatic.net/currency/yan.png';
 const CATALOG = [
-  { id: 'hearts_5', title: '5 сердец', price: '30 YAN', value: '30', currency: 'YAN', currency_image: ICON_URL },
-  { id: 'no_ads', title: 'Без рекламы', price: '99 YAN', value: '99', currency: 'YAN', currency_image: ICON_URL },
-  { id: 'hints_10', title: '10 подсказок', price: '49 YAN', value: '49', currency: 'YAN', currency_image: ICON_URL },
+  { id: 'hearts_5', title: '5 сердец', price: '30 RUB', value: '30', currency: 'RUB' },
+  { id: 'no_ads', title: 'Без рекламы', price: '99 RUB', value: '99', currency: 'RUB' },
+  { id: 'hints_10', title: '10 подсказок', price: '49 RUB', value: '49', currency: 'RUB' },
 ];
+// Подпись цены влезает в кнопку (тот же расчёт, что PillButton.caption_size) и не мельче PriceButton.MIN_FONT_K.
+const caption_fits = (b) => {
+  const cap = b.caption, fs = cap.get_theme_font_size('font_size'), font = b.get_theme_font('font'), box = b.size;
+  const room = box.x - 2 * PillButton.FIT_PAD_K * box.y;
+  const w = font.get_string_size(cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + PillButton.outline_for(fs, false);
+  return { ok: w <= room && fs <= ShopPanel.PRICE_FONT && fs >= Math.ceil(ShopPanel.PRICE_FONT * PriceButton.MIN_FONT_K), w, room, fs };
+};
 
 fresh();
 TranslationServer.set_locale('ru');
@@ -64,7 +66,7 @@ root.add_child(p);
 await frames(2);
 check(!p.visible && J([...p.rows.keys()]) === J(Shop.ORDER) && p.rows_box.get_child_count() === Shop.ORDER.length, 'закрыто при старте, строка на каждый товар ORDER');
 {
-  const icons = (id) => p.rows.get(id).row.find_children('*', 'TextureRect', true, false).filter((t) => t.name !== 'Coin')
+  const icons = (id) => p.rows.get(id).row.find_children('*', 'TextureRect', true, false)
     .map((t) => t.texture.resource_path.replace(/^.*\//, '')).join();
   check(icons('no_ads') === 'no_ads.png' && icons('hints_10') === 'hint.png' && icons('hearts_5') === 'heart.png', `иконки: ${icons('no_ads')} / ${icons('hints_10')} / ${icons('hearts_5')}`);
   const r = p.rows.get('hints_10');
@@ -73,10 +75,9 @@ check(!p.visible && J([...p.rows.keys()]) === J(Shop.ORDER) && p.rows_box.get_ch
   'кнопка цены — зелёная PriceButton без перевода, «ГОТОВО» — светлая');
 }
 
-// ---------- 1. Открытие: строки по каталогу, цены строкой, пока значок грузится ----------
+// ---------- 1. Открытие: строки по каталогу, цены текстом ----------
 const br = make_bridge();
 Shop.attach(br);
-CurrencyIcon.loader = manual_loader;
 Shop.on_catalog(CATALOG);
 GameState.add_stock('hints', 10, 'old1');
 Analytics.journal.length = 0;
@@ -93,44 +94,36 @@ for (const id of Shop.ORDER) {
 }
 check(p.rows.get('hints_10').title.text === '+10 ПОДСКАЗОК' && p.rows.get('hearts_5').title.text === '+5 СЕРДЕЦ'
   && p.rows.get('hints_10').stock.text === 'В запасе: 10' && p.rows.get('hearts_5').stock.text === 'В запасе: 0', 'набор в названии, запас');
-check(loads.length === 1 && loads[0].url === ICON_URL, `значок: один запрос на адрес, а не на кнопку: ${loads.length}`);
-{
-  const r = p.rows.get('hints_10');
-  check(r.price.text === '49 YAN' && r.price.caption.text === '49 YAN' && !r.price.coin.visible && !r.price.has_coin(), `значок грузится — строка цены: «${r.price.text}»`);
+for (const id of Shop.ORDER) {
+  const b = p.rows.get(id).price, item = Shop.catalog.get(id), f = caption_fits(b);
+  check(b.text === item.price && b.caption.text === item.price && f.ok
+    && b.find_children('*', 'TextureRect', true, false).length === 0 && b.get_children(true).every((c) => c.name !== 'Coin'),
+  `${id}: цена текстом «${b.caption.text}», без значка валюты; ширина ${Math.round(f.w)} в ${Math.round(f.room)} @${f.fs}`);
 }
 
-// ---------- 2. Значок пришёл: сумма + значок по центру лица ----------
-loads[0].ok({ width: 64, height: 64 });
-await frames(2);
-for (const id of Shop.ORDER) {
-  const b = p.rows.get(id).price, item = Shop.catalog.get(id);
-  const cap = b.caption, coin = b.coin;
-  const fs = cap.get_theme_font_size('font_size');
-  const d = Math.round(fs * PriceButton.COIN_K), gap = Math.round(fs * PriceButton.GAP_K);
-  const left = cap.position.x, right = coin.position.x + coin.size.x;
-  const fh = b.size.y * (1 - PillButton.DEPTH_K);
-  check(b.has_coin() && coin.visible && coin.texture === CurrencyIcon.get(ICON_URL).tex && b.text === item.value && cap.text === item.value
-    && coin.size.x === d && Math.abs(coin.position.x - (left + cap.size.x + gap)) < 0.5 && Math.abs(left + right - b.size.x) <= 1
-    && left >= 0 && right <= b.size.x && Math.abs(coin.position.y + d * 0.5 - fh * 0.5) <= 0.5,
-  `${id}: «${cap.text}» ${left}…${right} в ${b.size.x}, значок ${coin.position} ${coin.size}`);
-}
+// ---------- 2. Текст цены: строка Яндекса как есть, иначе сумма + код; подмена валюты; длинная цена ----------
 {
-  // Нет адреса / ошибка загрузки / пустая сумма — строка цены Яндекса целиком.
+  const T = PriceButton.price_text;
+  check(T({ price: '15 RUB', value: '15', currency: 'RUB' }) === '15 RUB' && T({ price: '', value: '15', currency: 'RUB' }) === '15 RUB'
+    && T({ price: '  ', value: 7, currency: ' RUB ' }) === '7 RUB' && T({ value: '7' }) === '7' && T({}) === '' && T(null) === ''
+    && T({ price: '49 MOCK', value: '49', currency: 'MOCK' }) === '49 MOCK',
+  'price_text: price из SDK; нет — value + currency; подменённая валюта — как есть');
   const b = new PriceButton();
-  b.set_item({ price: '15 YAN', value: '15', currency: 'YAN', currency_image: '' });
-  const no_url = [b.text, b.coin.visible];
-  b.set_item({ price: '', value: '15', currency: 'YAN', currency_image: 'https://x/bad.png' });
-  loads[loads.length - 1].fail();
-  const failed = [b.text, b.coin.visible, CurrencyIcon.get('https://x/bad.png').state];
-  b.set_item({ price: '7 YAN', value: '', currency: 'YAN', currency_image: ICON_URL });
-  const no_value = [b.text, b.coin.visible];
+  b.add_theme_font_size_override('font_size', ShopPanel.PRICE_FONT);
+  b.custom_minimum_size = ShopPanel.PRICE_SIZE.clone();
+  root.add_child(b);
+  b.size = ShopPanel.PRICE_SIZE.clone();
+  await frames(2);
+  b.set_item({ price: '', value: '29', currency: 'TST' });
+  await frames(1);
+  const mock = [b.text, b.caption.text];
+  b.set_item({ price: '12 490 KZT', value: '12490', currency: 'KZT' });
+  await frames(1);
+  const long = caption_fits(b), long_fs = b.caption.get_theme_font_size('font_size');
   b.set_item(null);
-  check(J(no_url) === J(['15 YAN', false]) && J(failed) === J(['15 YAN', false, 'failed']) && J(no_value) === J(['7 YAN', false]) && b.text === '',
-    `без значка: ${J(no_url)} ${J(failed)} ${J(no_value)}`);
-  // Загрузчик бросил исключение — тоже «failed», а не падение.
-  CurrencyIcon.loader = () => { throw new Error('boom'); };
-  check(CurrencyIcon.get('https://x/throw.png').state === 'failed' && CurrencyIcon.get('') === null && CurrencyIcon.get(null) === null, 'загрузчик бросил — failed; пустой адрес — null');
-  CurrencyIcon.loader = manual_loader;
+  await frames(1);
+  check(J(mock) === J(['29 TST', '29 TST']) && long.ok && long_fs < ShopPanel.PRICE_FONT && b.text === '' && !b.auto_translate,
+    `подмена валюты ${J(mock)}; «12 490 KZT» ужата до ${long_fs} (${Math.round(long.w)} в ${Math.round(long.room)}); пусто без товара`);
   b.free();
 }
 

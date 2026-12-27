@@ -54,6 +54,8 @@ export class PillButton extends Button {
     this._mat = null;
     this._tween = null;
     this._caption_src = '';
+    // Порт (сессия 44): нижний предел ужатия подписи — своя доля у кнопки; PriceButton ужимает длинную цену сильнее.
+    this.min_font_k = PillButton.MIN_FONT_K;
     // _init
     this.theme_type_variation = 'PillButton';
     const face = new Control();
@@ -156,7 +158,7 @@ export class PillButton extends Button {
     const base = this.get_theme_font_size('font_size');
     this._caption_src = this.text;
     this.caption.text = this.atr(this.text);
-    this._style_caption(this.caption, font, PillButton.caption_size(font, this.caption.text, base, light, this.size), light);
+    this._style_caption(this.caption, font, PillButton.caption_size(font, this.caption.text, base, light, this.size, this.min_font_k), light);
     this.sub_caption.text = this._subtitle;
     this.sub_caption.visible = this._subtitle !== '';
     this._style_caption(this.sub_caption, font, PillButton.caption_size(font, this._subtitle, PillButton.sub_size(base), light, this.size), light);
@@ -190,11 +192,12 @@ export class PillButton extends Button {
     this.sub_caption.size = new Vector2(sz.x, 2.0 * half2);
   }
 
-  // Размер подписи: fs темы, а не влезает без FIT_PAD_K·h с каждой стороны — меньше шагом 2, не меньше MIN_FONT_K·fs.
-  static caption_size(font, s, fs, light, box) {
+  // Размер подписи: fs темы, а не влезает без FIT_PAD_K·h с каждой стороны — меньше шагом 2, не меньше min_k·fs
+  // (по умолчанию MIN_FONT_K).
+  static caption_size(font, s, fs, light, box, min_k = PillButton.MIN_FONT_K) {
     if (box.x <= 0.0 || box.y <= 0.0 || font == null) return fs;
     const room = box.x - 2.0 * PillButton.FIT_PAD_K * box.y;
-    const lo = Math.ceil(fs * PillButton.MIN_FONT_K);
+    const lo = Math.ceil(fs * min_k);
     let out = fs;
     while (out - 2 >= lo && font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, out).x + PillButton.outline_for(out, light) > room) out -= 2;
     return out;
