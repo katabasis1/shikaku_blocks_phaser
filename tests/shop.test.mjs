@@ -318,10 +318,13 @@ for (; lvl < 60; lvl++) { game.start_level(lvl); tick(); if (game.level_data.pie
 check(game.level === lvl && game.tray.remaining_count() >= 6 && game.hearts.is_limited(), `уровень L${lvl}: ${game.level_data.pieces.length} блоков, сердца`);
 run(0.5);
 if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
-GameState.add_stock('hints', 2, 'gh1');
 const H = game.hints;
 game.update_hud();
-check(H.counter_value() === 1 && game.hint_count.text === '1' && !game.hint_ad_badge.visible, 'сначала — бесплатная (1)');
+check(H.counter_value() === 1 && game.hint_count.text === '1' && !game.hint_ad_badge.visible, 'запаса нет — на кнопке 1 бесплатная');
+// Сессия 48: покупка посреди уровня (или восстановленная/из облака) — число на кнопке сразу, без update_hud.
+GameState.add_stock('hints', 2, 'gh1');
+check(H.counter_value() === 3 && game.hint_counter.visible && game.hint_count.text === '3' && !game.hint_ad_badge.visible,
+  `бесплатная + запас: на кнопке 1 + 2 = 3 (${game.hint_count.text})`);
 const rem0 = game.tray.remaining_count();
 H.request(); run(1.0);
 check(game.tray.remaining_count() === rem0 - 1 && GameState.stock_left('hints') === 2 && goal('hint').hint[Analytics.run_key] === 'free', 'бесплатная подсказка: запас не тронут');
@@ -341,6 +344,28 @@ YSDK.is_available = false;
 game.update_hud();
 check(!H.uses_stock() && !H.needs_ad(), 'вне Яндекса подсказки бесплатные — запас не тратится');
 YSDK.is_available = true;
+
+// Сессия 48 (жалоба: «на следующем уровне 1, хотя купленных больше»): новый уровень — бесплатная + весь запас.
+GameState.add_stock('hints', 10, 'gh10');
+const lvl2 = lvl + 1;
+GameState.clear_attempt(`l:${lvl2}`);
+game.start_level(lvl2); tick();
+if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
+check(game.level === lvl2 && H.used === 0 && H.counter_value() === 11 && game.hint_counter.visible && game.hint_count.text === '11',
+  `новый уровень: 1 бесплатная + 10 купленных = 11 (${game.hint_count.text})`);
+const rem2 = game.tray.remaining_count();
+H.request(); run(1.0);
+check(game.tray.remaining_count() === rem2 - 1 && GameState.stock_left('hints') === 10 && game.hint_count.text === '10',
+  `первая подсказка — бесплатная: запас 10, на кнопке 10 (${game.hint_count.text})`);
+H.request(); run(1.0);
+check(game.tray.remaining_count() === rem2 - 2 && GameState.stock_left('hints') === 9 && game.hint_count.text === '9',
+  `вторая — из запаса: на кнопке 9 (${game.hint_count.text})`);
+// Вернулся на уровень (меню, магазин, перезагрузка): взятые подсказки попытки остаются (сессия 25), поле — с нуля;
+// бесплатная уже потрачена — на кнопке только запас.
+game.start_level(lvl2); tick();
+check(H.used === 2 && H.free_left() === 0 && game.hint_count.text === '9', `возврат на уровень: бесплатная потрачена, на кнопке запас 9 (${game.hint_count.text})`);
+GameState.clear_attempt(`l:${lvl2}`);
+game.start_level(lvl); tick();
 
 // Сердца: реклама есть, запас есть — сердце из запаса.
 GameState.add_stock('revives', 1, 'gr1');

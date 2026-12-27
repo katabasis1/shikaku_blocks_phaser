@@ -48,8 +48,14 @@ export class HintController extends Node {
   // 21.7: следующая подсказка — из купленного запаса (бесплатные кончились; вне Яндекса подсказки и так бесплатные).
   uses_stock() { return YSDK.is_rewarded_available() && this.used >= YSDK.free_hints_per_level() && GameState.stock_left('hints') > 0; }
 
-  // Число на кнопке: бесплатные уровня, когда кончились — купленный запас (0 — счётчика нет).
-  counter_value() { const free = this.free_left(); return free > 0 ? free : this.uses_stock() ? GameState.stock_left('hints') : 0; }
+  // Число на кнопке — сколько подсказок можно взять без рекламы: бесплатные уровня + купленный запас (запас — только
+  // в Яндекс Играх, как в uses_stock; 0 — счётчика нет). Раньше было «бесплатные, а когда кончились — запас», и при
+  // 1 бесплатной и 10 купленных кнопка показывала 1 вместо 11 (сессия 48). Каждая подсказка уменьшает число на 1:
+  // сначала тратится бесплатная, потом запас.
+  counter_value() {
+    const free = this.free_left();
+    return YSDK.is_rewarded_available() ? free + GameState.stock_left('hints') : free;
+  }
 
   // Нажатие «Подсказки» сейчас сработает: уровень идёт и сердца не кончились (Game.can_play), не пауза, блок не
   // в руке, реклама не ждёт ответа. Эффекты ввод не держат (14.8c).

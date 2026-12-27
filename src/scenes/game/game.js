@@ -147,6 +147,7 @@ export class Game extends Control {
     this.board.landed.connect((b, r) => this._on_block_landed(b, r), this);
     this.board_area.resized.connect(() => this._layout_board(), this);
     this.hint_button.pressed.connect(() => this.hints.request(), this);
+    GameState.shop_changed.connect(() => { if (this.level_data.pieces) this.update_hint_badge(); }, this);
     this.pause_button.pressed.connect(() => this._on_pause_pressed(), this);
     this.pause_panel.closed.connect(() => this._on_resume(), this);
     this.pause_panel.home_pressed.connect(() => this._on_home_pressed(), this);
@@ -378,13 +379,18 @@ export class Game extends Control {
     }
     this.remaining_label.text = fmt(tr('Осталось блоков: %d'), this.tray.remaining_count());
     this.hearts_bar.show_hearts(this.hearts.left, this.hearts.max_hearts);
+    this.update_hint_badge();
+  }
+
+  // Значок на подсказке (13.2b): число подсказок без рекламы, когда их нет — «реклама», вне Яндекса — ничего.
+  // 21.7, сессия 48: число — бесплатные уровня + купленный запас (HintController.counter_value). Обновляется и по
+  // GameState.shop_changed: покупка, восстановленная при запуске или пришедшая из облака, видна на кнопке сразу.
+  update_hint_badge() {
     this.hint_button.disabled = this.finished || this.hearts.is_out();
-    // Значок на подсказке (13.2b): счётчик бесплатных, когда кончились — «реклама», без рекламы — ничего.
-    // 21.7: когда бесплатные кончились, число — купленный запас подсказок.
-    const free = this.hints.counter_value();
-    this.hint_counter.visible = !this.finished && free > 0;
-    this.hint_count.text = String(free);
-    this.hint_ad_badge.visible = !this.finished && free === 0 && this.hints.needs_ad();
+    const n = this.hints.counter_value();
+    this.hint_counter.visible = !this.finished && n > 0;
+    this.hint_count.text = String(n);
+    this.hint_ad_badge.visible = !this.finished && n === 0 && this.hints.needs_ad();
   }
 
   // --- Ввод ---------------------------------------------------------------------
