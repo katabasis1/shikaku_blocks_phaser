@@ -616,3 +616,48 @@ vertical_de vertical_it -> проверить кадры -> отметить з�
   * релизный архив /files/pod/release/shikaku_blocks_phaser_2026-12-27_de_it.zip; патч для GitHub
     /files/pod/patches/de_it_vs_github_main_2026-12-27.patch (bash tools/make_patch.sh).
   НЕ сделано (нет доступа): загрузка в консоль Яндекс Игр, пуш в GitHub, проверка уникальности названий, вычитка носителями.
+
+=== СЕССИЯ 32 (27.12.2026 ~11:50 МСК): РУЧНОЙ ВЫБОР ЯЗЫКА В НАСТРОЙКАХ ===
+Задача пользователя: язык при запуске — по SDK (как сейчас), но в настройках нужен ручной выбор языка — выпадающий
+список в стиле игры; пункты списка — на самом этом языке («Русский», «English», «Türkçe», …). Ход работы — записи ниже.
+  [сессия 32] Записей о работе нет: песочницу пересоздали, в Pod ничего по выбору языка не попало (src не менялся).
+=== СЕССИЯ 33 (27.12.2026 ~12:06 МСК, «продолжи»): РУЧНОЙ ВЫБОР ЯЗЫКА — делаем заново ===
+Окружение поднято (шаги 0/1 + chromium из vendor/chrome-aws-lambda-10.1.0.tgz, рабочая копия /tmp/work/phaser_port).
+План: GameState.language_choice ('' = как SDK/браузер; иначе код) в settings.cfg (только на устройстве) -> новый
+src/scripts/language_picker.js (таблетка Tone.LIGHT: глобус + имя языка на нём самом + стрелка; по касанию — выпадающий
+список всех языков карточкой в стиле игры) -> строка в SettingsPanel (MainBox) -> тест tests/language_picker.test.mjs ->
+скриншоты для проверки глазами -> патч + релизный zip. Ход — записи ниже.
+=== СЕССИЯ 34 (27.12.2026 ~12:25 МСК, «продолжи»): РУЧНОЙ ВЫБОР ЯЗЫКА — третья попытка ===
+Сессия 33 правила код ТОЛЬКО в /tmp/work — всё пропало (песочница пересоздана). НОВОЕ ПРАВИЛО РАБОТЫ: правки делаются
+ПРЯМО в /files/pod/phaser_port (edit_file по файлам Pod); /tmp — только для прогона тестов/сборки (rsync из Pod в /tmp).
+Ход — записи ниже, после каждого шага.
+- [27.12 сессия 34, шаг 1] В POD: game_state.js — LANGUAGE_NAMES, language_choice/_auto_language, set_language только
+  запоминает язык SDK/браузера, _apply_language (выбор игрока важнее), choose_language(code|''), current_language(),
+  language_code(); settings.cfg поле language. analytics.js — Analytics.language_changed(was, now) -> цель 'language'
+  {language:{было:стало}}. Тестами ещё не проверено.
+- [сессия 34, шаг 2] В POD: gd/control.js — Control._translation_changed_internal + propagate_translation_changed(root)
+  по TranslationServer.changed (сброс кэша строк Label, пересчёт размеров). Рабочая копия для тестов: bash /tmp/sync.sh
+  (скрипт: cp -rL src tests tools public из Pod в /tmp/w + node_modules -> /tmp/vendor/node_modules).
+- [сессия 34, шаг 3] В POD: src/scripts/language_picker.js (LanguagePicker extends PillButton LIGHT 400×80: глобус +
+  имя языка на нём самом + стрелка; LanguageList — белая карточка 8 строк по 64, текущий — фиолетовая плашка+галочка,
+  касание мимо — закрыть; значки — StyleBoxFlat). settings_panel.js: picker создаётся в _ready, ставится в MainBox сразу
+  после Toggles (host = панель для списка), close_list в open/close/«В меню», Esc закрывает сперва список. Тесты — далее.
+- [сессия 34, шаг 4] Снимки: tools/ui_shot.mjs (В POD) — node tools/ui_shot.mjs --lang ru,de --fmt phone,desktop [--mode pause]
+  (нужна dist_promo и /tmp/chrome). phone ru: таблетка под переключателями, список под ней, всё влезает — превью в Pod
+  phaser_port/qa/language_picker/. settings_panel/menu/candy тесты зелёные.
+- [сессия 34, шаг 5] В POD: tests/language_picker.test.mjs (81 проверка, зелёный): место, подписи, список 8 языков,
+  выбор касанием, мимо/Esc, увод пальца, приоритет над SDK, settings.cfg, цель language, влезает 720×1280/2275×1280/720×1600.
+- [сессия 34, шаг 6] ВСЕ 31 ТЕСТ ЗЕЛЁНЫЕ (30 старых + language_picker) с правками control.js/game_state.js.
+- [сессия 34, шаг 7] Снимки проверены глазами: phone ru (настройки), desktop de/it, phone it (пауза: HUD «LIVELLO 1» перевёлся
+  сразу). Превью — Pod phaser_port/qa/language_picker/{phone_ru,desktop_de_it,phone_it_pause}.png. «ЛАБОРАТОРИЯ» в меню
+  остаётся по-русски — это кнопка только отладочной сборки, так задумано.
+- [сессия 34, шаг 8] ГОТОВО И В POD:
+  * релиз для консоли: release/shikaku_blocks_phaser_2026-12-27_language_picker.zip (4,2 МБ; bun tools/build.mjs ->
+    smoke_boot OK). Заменяет ..._de_it.zip (тот без выбора языка).
+  * патч для GitHub (накопительный: de/it + выбор языка): patches/de_it_language_picker_vs_github_main_2026-12-27.patch
+    (git apply --check на снимке main прошёл). make_patch.sh теперь исключает ./qa (превью-картинки).
+  ИТОГ СЕССИИ 34: ручной выбор языка сделан — таблетка «🌐 <язык> ▾» под переключателями в настройках и паузе, список из
+  8 языков на них самих, выбор сохраняется в settings.cfg на устройстве и важнее языка SDK; пока не выбирали — язык SDK.
+  Заодно исправлено: при смене языка все уже показанные тексты переводятся сразу (раньше Label держал старые строки).
+  Не сделано/на будущее: пункта «как в системе» (сбросить выбор) в списке нет — choose_language('') есть в коде, если
+  понадобится; цель Метрики 'language' нужно завести в счётчике; правки в GitHub пушит пользователь (сети нет).

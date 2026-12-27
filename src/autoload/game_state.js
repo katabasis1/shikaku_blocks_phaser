@@ -31,6 +31,9 @@ export const GameState = {
   BUS_SFX: 'SFX',
   LANGUAGES: ['ru', 'en', 'tr', 'es', 'pt', 'fr', 'de', 'it'], // сессия 26: + es, pt, fr; сессия 30: + de, it
   RUSSIAN_SPEAKING: ['ru', 'be', 'kk', 'uk', 'uz'],
+  // Сессия 34: ручной выбор языка в настройках. Названия — на самом языке (в выпадающем списке не переводятся).
+  LANGUAGE_NAMES: { ru: 'Русский', en: 'English', tr: 'Türkçe', es: 'Español', pt: 'Português', fr: 'Français',
+    de: 'Deutsch', it: 'Italiano' },
 
   level: 1,
   total_score: 0,
@@ -60,6 +63,10 @@ export const GameState = {
   reduce_motion: false,
   quality_level: 2,
   review_prompted: false,
+  // '' — игрок язык не выбирал (язык берётся из SDK/браузера); иначе код из LANGUAGES. Только на этом устройстве
+  // (settings.cfg), в облачное сохранение не входит. Выбор игрока важнее языка SDK.
+  language_choice: '',
+  _auto_language: 'ru',
   _mute_reasons: new Map(),
   _legacy_sound_on: true,
 
@@ -78,11 +85,35 @@ export const GameState = {
       window.addEventListener('pagehide', () => GameState.set_audio_suspended('focus', true));
     }
   },
+  // Язык браузера/SDK (как в Godot). С сессии 34 только запоминается; применяет _apply_language — выбор игрока важнее.
   set_language(lang) {
-    let code = String(lang).toLowerCase().slice(0, 2);
+    GameState._auto_language = GameState.language_code(lang);
+    GameState._apply_language();
+  },
+  language_code(lang) {
+    let code = String(lang ?? '').toLowerCase().slice(0, 2);
     if (GameState.RUSSIAN_SPEAKING.includes(code)) code = 'ru';
     else if (!GameState.LANGUAGES.includes(code)) code = 'en';
+    return code;
+  },
+  current_language() { return TranslationServer.get_locale(); },
+  _apply_language() {
+    const S = GameState;
+    const code = S.LANGUAGES.includes(S.language_choice) ? S.language_choice : S._auto_language;
     if (TranslationServer.get_locale() !== code) TranslationServer.set_locale(code);
+  },
+  // Ручной выбор в настройках (LanguagePicker). code — из LANGUAGES; '' — снова «как SDK».
+  choose_language(code) {
+    const S = GameState;
+    code = code === '' ? '' : String(code);
+    if (code !== '' && !S.LANGUAGES.includes(code)) return;
+    const was = S.current_language();
+    S.language_choice = code;
+    S._apply_language();
+    S.save_settings();
+    const now = S.current_language();
+    if (was !== now) Analytics.language_changed(was, now);
+    S.settings_changed.emit();
   },
 
   complete_level(finished_level, stars, score) {
@@ -271,7 +302,7 @@ export const GameState = {
     const S = GameState;
     if (!Storage.save(S.SETTINGS_PATH, { settings: {
       music_on: S.music_on, sfx_on: S.sfx_on, vibration_on: S.vibration_on, reduce_motion: S.reduce_motion,
-      quality_level: S.quality_level, review_prompted: S.review_prompted } })) console.warn('Не удалось сохранить настройки');
+      quality_level: S.quality_level, review_prompted: S.review_prompted, language: S.language_choice } })) console.warn('Не удалось сохранить настройки');
   },
   load_settings() {
     const S = GameState;
@@ -290,6 +321,9 @@ export const GameState = {
     S.reduce_motion = !!(s.reduce_motion ?? false) && OS.is_debug_build();
     S.quality_level = clampi(gdInt(s.quality_level ?? 2), 0, 2);
     S.review_prompted = !!(s.review_prompted ?? false);
+    const lang = String(s.language ?? '');
+    S.language_choice = S.LANGUAGES.includes(lang) ? lang : '';
+    S._apply_language();
   },
 
   // --- Сохранение ---

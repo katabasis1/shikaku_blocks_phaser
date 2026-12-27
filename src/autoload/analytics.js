@@ -55,6 +55,8 @@ export const Analytics = {
       Analytics.sent += 1;
     }
   },
+  // Сессия 34: ручная смена языка в настройках — цель 'language' {language: {было: стало}} (завести в Метрике).
+  language_changed(was, now) { Analytics.goal('language', { language: { [was]: now } }); },
   last(goal_id) {
     for (let i = Analytics.journal.length - 1; i >= 0; i--) if (Analytics.journal[i].goal === goal_id) return Analytics.journal[i];
     return {};

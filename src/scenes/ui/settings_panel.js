@@ -11,6 +11,9 @@
 //   лице таблетки (PillButton.face) и вместе с ней растут при наведении (Desktop, ×1,05), сжимаются при нажатии,
 //   отпрыгивают при отпускании и тускнеют, когда кнопка выключена; касание звезды — касание кнопки (_rate_has_point).
 // Номер версии — мелко под карточкой («v» + Analytics.version()).
+// Сессия 34 (нет в Godot): сразу под переключателями — выбор языка LanguagePicker (scripts/language_picker.js), и в
+//   настройках, и в паузе. Создаётся в _ready (сцена settings_panel.tscn собирается из Godot-проекта и не меняется);
+//   выпадающий список кладётся поверх окна (host = SettingsPanel), закрывается вместе с окном и по Esc.
 import { Control, MOUSE_FILTER_PASS, HORIZONTAL_ALIGNMENT_LEFT } from '../../gd/control.js';
 import { NOTIFICATION_TRANSLATION_CHANGED } from '../../gd/node.js';
 import { preload } from '../../gd/resources.js';
@@ -24,6 +27,7 @@ import { Audio } from '../../autoload/audio.js';
 import { YSDK } from '../../autoload/ysdk.js';
 import { Analytics } from '../../autoload/analytics.js';
 import { Quality } from '../../autoload/quality.js';
+import { LanguagePicker } from '../../scripts/language_picker.js';
 
 const Mode = { SETTINGS: 0, PAUSE: 1 };
 const ICONS = {};
@@ -85,6 +89,11 @@ export class SettingsPanel extends Control {
     this.cancel_reset_button = n('%CancelResetButton');
     this.confirm_reset_button = n('%ConfirmResetButton');
     this.version_label = n('%VersionLabel');
+    // Выбор языка — сразу под строкой переключателей.
+    this.language_picker = new LanguagePicker();
+    this.language_picker.host = this;
+    this.main_box.add_child(this.language_picker);
+    this.main_box.move_child(this.language_picker, n('%MusicButton').get_parent().get_parent().get_index() + 1);
 
     this.hide();
     this.music_button.pressed.connect(() => this._on_music_pressed(), this);
@@ -116,6 +125,7 @@ export class SettingsPanel extends Control {
     this.motion_button.visible = SettingsPanel.dev_tools;
     this.vibration_toggle.visible = GameState.can_vibrate();
     this._update_rate();
+    this.language_picker.close_list();
     this._show_confirm(false);
     this._refresh();
     this.show();
@@ -125,6 +135,7 @@ export class SettingsPanel extends Control {
 
   close() {
     if (!this.visible) return;
+    this.language_picker.close_list();
     this.hide();
     this.closed.emit();
   }
@@ -133,7 +144,8 @@ export class SettingsPanel extends Control {
     // Esc (ui_cancel): из подтверждения — назад, иначе закрыть окно.
     if (!this.is_visible_in_tree() || !event.is_action_pressed('ui_cancel')) return;
     this.get_viewport().set_input_as_handled();
-    if (this.confirm_box.visible) this._on_cancel_reset_pressed();
+    if (this.language_picker.is_open()) this.language_picker.close_list();
+    else if (this.confirm_box.visible) this._on_cancel_reset_pressed();
     else this._on_close_pressed();
   }
 
@@ -225,7 +237,7 @@ export class SettingsPanel extends Control {
     this._update_rate();
   }
   _on_close_pressed() { Audio.play(Audio.CLICK); this.close(); }
-  _on_home_pressed() { Audio.play(Audio.CLICK); this.hide(); this.home_pressed.emit(); }
+  _on_home_pressed() { Audio.play(Audio.CLICK); this.language_picker.close_list(); this.hide(); this.home_pressed.emit(); }
   _on_reset_pressed() { Audio.play(Audio.CLICK); this._show_confirm(true); }
   _on_cancel_reset_pressed() { Audio.play(Audio.CLICK); this._show_confirm(false); }
   _on_confirm_reset_pressed() {

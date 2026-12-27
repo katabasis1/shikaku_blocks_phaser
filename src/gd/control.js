@@ -6,7 +6,7 @@ import { CanvasItem, SceneTree, NOTIFICATION_RESIZED, NOTIFICATION_THEME_CHANGED
 import { Tree } from '../core/tree.js';
 import { Color } from '../core/color.js';
 import { Signal } from '../core/signal.js';
-import { tr } from '../core/i18n.js';
+import { tr, TranslationServer } from '../core/i18n.js';
 import { Vector2, Rect2, Transform2D } from './math.js';
 import { Theme, StyleBoxEmpty, StyleBoxFlat, FONTS } from './resources.js';
 import { wrap_lines, trim_ellipsis, AUTOWRAP_OFF, OVERRUN_NO_TRIMMING, OVERRUN_TRIM_ELLIPSIS, OVERRUN_TRIM_WORD_ELLIPSIS } from './text.js';
@@ -369,6 +369,12 @@ export class Control extends CanvasItem {
     this.queue_redraw();
   }
   _theme_changed_internal() {}
+  // Сессия 34: смена языка (NOTIFICATION_TRANSLATION_CHANGED Godot) — текст переводится заново, размеры пересчитываются.
+  _translation_changed_internal() {
+    if ('_lines' in this) this._lines = null;
+    this.update_minimum_size();
+    this.queue_redraw();
+  }
   _propagate_theme_changed() {
     this._theme_changed_self();
     for (const c of this._all_children()) if (c instanceof Control) c._propagate_theme_changed();
@@ -981,3 +987,13 @@ export class Button extends BaseButton {
     }
   }
 }
+
+// Сессия 34: при смене языка все Control дерева переводят текст заново (как propagate_notification(TRANSLATION_CHANGED)
+// в Godot). Без этого Label держал строки, разобранные на прежнем языке. Подписка раньше скриптов сцен — они
+// получают сигнал уже после сброса кэшей.
+export function propagate_translation_changed(node) {
+  if (!node) return;
+  if (node instanceof Control) node._translation_changed_internal();
+  for (const c of node._all_children()) propagate_translation_changed(c);
+}
+TranslationServer.changed.connect(() => propagate_translation_changed(SceneTree.root));
