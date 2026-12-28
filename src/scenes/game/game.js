@@ -17,6 +17,7 @@ import { Vector2, Rect2, lerpf } from '../../gd/math.js';
 import { InputEventKey, KEY_H } from '../../gd/input.js';
 import { TRANS_CUBIC, EASE_IN, EASE_OUT } from '../../gd/tween.js';
 import { Color } from '../../core/color.js';
+import { load } from '../../gd/resources.js';
 import { TranslationServer, tr, fmt } from '../../core/i18n.js';
 import { Time } from '../../core/env.js';
 import { GameState } from '../../autoload/game_state.js';
@@ -34,13 +35,16 @@ import { LabLevels } from '../../scripts/lab_levels.js';
 import { LevelGenerator } from '../../scripts/level_generator.js';
 import { Palette } from '../../scripts/palette.js';
 import { ShikakuSolver } from '../../scripts/shikaku_solver.js';
+import { Shop } from '../../autoload/shop.js';
 import { HeartsPanel } from '../ui/hearts_panel.js';
+import '../ui/shop_panel.js'; // регистрирует ShopPanel (res://scenes/ui/shop_panel.gd)
 import { SettingsPanel } from '../ui/settings_panel.js';
 import { Block } from './block.js';
 import { Tray } from './tray.js';
 import { ChapterCard } from './chapter_card.js';
 
 const MENU_SCENE = 'res://scenes/menu/menu.tscn';
+const SHOP_SCENE = 'res://scenes/ui/shop_panel.tscn';
 // level уровня «Лаборатории» (19.3): дальше всех уровней с обучением и страховкой.
 const LAB_LEVEL = 100000;
 const COMBO_WORDS = ['Отлично!', 'Супер!', 'Невероятно!'];
@@ -128,6 +132,7 @@ export class Game extends Control {
     this.hint_counter = n('%HintCounter');
     this.hint_count = n('%HintCount');
     this.pause_button = n('%PauseButton');
+    this.shop_button = n('%ShopButton'); // сессия 48: магазин прямо с уровня (справа в шапке, при Shop.is_open())
     this.win_panel = n('%WinPanel');
     this.win_backdrop = n('%WinBackdrop');
     this.background = n('%Background');
@@ -151,6 +156,8 @@ export class Game extends Control {
     this.pause_button.pressed.connect(() => this._on_pause_pressed(), this);
     this.pause_panel.closed.connect(() => this._on_resume(), this);
     this.pause_panel.home_pressed.connect(() => this._on_home_pressed(), this);
+    this.shop_button.pressed.connect(() => this._on_shop_pressed(), this);
+    Shop.changed.connect(() => this._sync_shop(), this);
     this.hearts_panel.continue_pressed.connect(() => this._on_hearts_continue(), this);
     this.hearts_panel.restart_pressed.connect(() => this._on_restart_pressed(), this);
     this.hearts_panel.home_pressed.connect(() => this._on_home_pressed(), this);
@@ -170,6 +177,12 @@ export class Game extends Control {
     this.chapter_card.name = 'ChapterCard';
     this.add_child(this.chapter_card);
     this.move_child(this.chapter_card, this.drag_layer.get_index());
+    // Окно магазина (сессия 48) — поверх всего уровня (последний ребёнок), ShopPanel следит за Shop сам.
+    this.shop_panel = load(SHOP_SCENE).instantiate();
+    this.shop_panel.name = 'ShopPanel';
+    this.add_child(this.shop_panel);
+    this.shop_panel.closed.connect(() => this._on_resume(), this);
+    this._sync_shop();
     this.apply_layout(this.size);
     // Первый запуск нового игрока (20.6) приходит сюда мимо меню: игра загружена — LoadingAPI.ready и game_ready.
     YSDK.loading_ready();
@@ -233,6 +246,7 @@ export class Game extends Control {
     if (this.paused) {
       this.paused = false;
       this.pause_panel.hide();
+      if (this.shop_panel) this.shop_panel.hide(); // сессия 50: уровень сменился при открытом магазине — окно убрать
     }
     this.drag.cancel();
     this.level_data = data;
@@ -244,12 +258,13 @@ export class Game extends Control {
     // Сердца (20.1a): обычный уровень — с флага hearts_from_level, задача дня — всегда, «Лаборатория» — без предела.
     this.hearts.reset(Hearts.max_for(n, is_daily, mechanic !== '', YSDK.hearts(), YSDK.hearts_from_level(),
       YSDK.hearts_challenge()));
-    this._restore_attempt();
+    const field = this._restore_attempt();
     this.toast.dismiss();
     this.chapter_card.clear();
     this.win_panel.hide();
     this._reset_win();
     this.tray.setup(this.level_data.pieces);
+    this._restore_field(field); // сессия 49: поставленные блоки попытки — на свои места
     // Тема фона главы (19.5c): обычный уровень — его глава, ежедневная задача и «Лаборатория» — тема главы 1.
     const own_theme = !is_daily && mechanic === '';
     this.background.set_chapter_theme(Chapters.theme_of(own_theme ? n : 1), this._started);
@@ -262,7 +277,9 @@ export class Game extends Control {
     }
     this.update_hud();
     this.call_deferred('_layout_board');
-    YSDK.gameplay_start();
+    // Сессия 49: ушёл с уровня, когда сердца кончились, — над тем же полем снова окно «Сердца закончились».
+    if (this.hearts.is_out()) this._on_hearts_out();
+    else YSDK.gameplay_start();
     // Метрика (16.1): попытка уровня или задачи дня; «Лаборатория» (отладка) не считается.
     if (mechanic === '') {
       const replay = is_daily ? GameState.daily_is_completed(this.daily_date_key) : n < GameState.level;
@@ -270,11 +287,13 @@ export class Game extends Control {
     }
   }
 
-  // --- Попытка уровня (сессия 25) ------------------------------------------------------
-  // «Заново» в шапке нет. Сердца, ошибки, продолжения и взятые подсказки уровня живут в GameState.attempts до победы
-  // (или пропуска): выход в меню, перезагрузка и «Заново» в окне «Сердца закончились» их не возвращают. Сердца
-  // кончились — следующий запуск уровня (то самое «Заново» или возврат из меню) даёт полные сердца
-  // (Hearts.new_attempt), но ошибки и подсказки остаются — звёзд не прибавится. «Переиграть» после победы — с нуля.
+  // --- Попытка уровня (сессия 25, поле — сессия 49) ------------------------------------
+  // «Заново» в шапке нет. Сердца, ошибки, продолжения, взятые подсказки и поле (засчитанные ходы) уровня живут в
+  // GameState.attempts до победы (или пропуска): выход в меню, в магазин, закрытие и перезагрузка игры ничего не
+  // теряют — уровень продолжается с того же места. Сердца кончились и игрок ушёл — при возврате то же поле и снова
+  // окно «Сердца закончились» (иначе выход в меню был бы бесплатным продолжением). «Заново» в этом окне — поле с нуля
+  // и полные сердца (Hearts.new_attempt), ошибки и подсказки остаются — звёзд не прибавится. Сердца кончились при
+  // пустом поле — возврат сразу с полными сердцами (то же, что «Заново»). «Переиграть» после победы — с нуля.
 
   // Ключ попытки: 'l:<уровень>', задача дня — 'd:<дата>'; «Лаборатория» (отладка) не хранится — ''.
   attempt_key() {
@@ -282,24 +301,67 @@ export class Game extends Control {
     return this.daily_mode ? `d:${this.daily_date_key}` : `l:${this.level}`;
   }
 
-  // Запуск уровня (_begin_level): незаконченная попытка — её сердца, ошибки и подсказки.
+  // Запуск уровня (_begin_level): незаконченная попытка — её сердца, ошибки и подсказки. Возвращает ходы её поля
+  // (для _restore_field после Tray.setup); подпись уровня другая — ходов нет, поле с нуля.
   _restore_attempt() {
     const rec = GameState.attempt_of(this.attempt_key());
-    if (!rec) return;
+    if (!rec) return [];
     this.hearts.restore(rec);
     this.hints.used = rec.hints;
-    if (this.hearts.is_out()) {
+    const field = rec.sig === this.level_sig() ? rec.moves : [];
+    let dirty = field.length !== rec.moves.length; // подпись не та — старые ходы стираются из записи
+    if (this.hearts.is_out() && field.length === 0) {
       this.hearts.new_attempt();
-      this.save_attempt();
+      dirty = true;
     }
+    if (dirty) this.save_attempt();
+    return field;
   }
 
-  // Запомнить попытку: после ошибки, возрождения и подсказки (HintController._use).
+  // Поле попытки (сессия 49): засчитанные ходы moves ([слот, x, y, w, h]) повторяются по порядку тихо — без полёта,
+  // звука и эффектов; лоток, очки и серия линий выходят те же. Ход не встаёт (битое сохранение) — поле и лоток с нуля,
+  // сердца и подсказки остаются.
+  _restore_field(moves) {
+    if (moves.length === 0) return;
+    let fine = true;
+    for (const [slot, x, y, w, h] of moves) {
+      const b = this.tray.blocks[slot];
+      const r = { x, y, w, h };
+      const fits = b != null && ((b.cells.x === w && b.cells.y === h) || (b.cells.x === h && b.cells.y === w));
+      if (!fits || !this.board.check_rect(r)) { fine = false; break; }
+      if (b.cells.x !== w) b.cells = new Vector2(w, h);
+      this.tray.clear_slot(slot);
+      this.board.place_block_now(b, r);
+      this._count_move(b, slot, r, false);
+    }
+    if (fine && !this.board.is_full()) return;
+    this.board.setup(this.level_data);
+    this.tray.setup(this.level_data.pieces);
+    this.moves = [];
+    this.level_score = 0;
+    this.line_streak = 0;
+    if (this.hearts.is_out()) this.hearts.new_attempt();
+    this.save_attempt();
+  }
+
+  // Подпись уровня для поля попытки (сессия 49): FNV-1a его данных. Другая версия игры собрала уровень иначе —
+  // подпись другая, старые ходы к нему не подходят.
+  level_sig() {
+    const s = JSON.stringify(this.level_data || {});
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+    return `v1:${h.toString(16).padStart(8, '0')}`;
+  }
+
+  // Запомнить попытку: после каждого засчитанного хода (поле, сессия 49), ошибки, возрождения и подсказки
+  // (HintController._use).
   save_attempt() {
     const key = this.attempt_key();
     if (key === '' || this.finished) return;
     const rec = this.hearts.to_record();
     rec.hints = this.hints.used;
+    rec.moves = this.moves.map((m) => [m.slot, m.rect.x, m.rect.y, m.rect.w, m.rect.h]);
+    rec.sig = this.level_sig();
     GameState.save_attempt(key, rec);
   }
 
@@ -459,21 +521,31 @@ export class Game extends Control {
     this.coach.postpone();
     this.tray.clear_slot(i);
     this.board.place_block(b, r, float_time); // удар — когда блок долетит: _on_block_landed
+    const floating = float_time > 0.0;
+    const m = this._count_move(b, i, r, floating);
+    if (!floating) Fx.float_text(this.fx_layer, `+${m.points}`, this.board.cell_center_global(r), Color.WHITE, 46);
+    this.update_hud();
+    if (this.board.is_full()) this._on_level_complete(floating ? Math.max(0.0, float_time - Block.cfg().land_time) : 0.0);
+    else {
+      this._after_move();
+      this.save_attempt(); // сессия 49: поле в сохранении после каждого хода (и после снятого _after_move)
+    }
+  }
+
+  // Засчитывает ход: блок b из слота i уже стоит в r — очки (площадь и закрытые линии), серия линий, новый блок в
+  // слот, запись в moves. Общее для хода игрока, подсказки и восстановления поля (_restore_field).
+  _count_move(b, i, r, late_text) {
     let points = b.area * 10;
-    const center = this.board.cell_center_global(r);
     const lines = this.board.completed_lines(r);
     const streak_before = this.line_streak;
     this.line_streak = lines.length > 0 ? this.line_streak + 1 : 0;
     if (lines.length > 0) points += 40 * lines.length * lines.length; // серия — только в эффектах (14.4)
     this.level_score += points;
-    const floating = float_time > 0.0;
-    if (!floating) Fx.float_text(this.fx_layer, `+${points}`, center, Color.WHITE, 46);
     const drawn = this.tray.fill_slot(i, 0.12);
-    this.moves.push({ slot: i, block: b, rect: r, drawn, points, lines: lines.length, line_rects: lines,
-      streak_before, power: Block.cfg().combo_power(lines.length, this.line_streak), late_text: floating });
-    this.update_hud();
-    if (this.board.is_full()) this._on_level_complete(floating ? Math.max(0.0, float_time - Block.cfg().land_time) : 0.0);
-    else this._after_move();
+    const m = { slot: i, block: b, rect: r, drawn, points, lines: lines.length, line_rects: lines,
+      streak_before, power: Block.cfg().combo_power(lines.length, this.line_streak), late_text };
+    this.moves.push(m);
+    return m;
   }
 
   // Клетки r поля в глобальных координатах (Transform2D * Rect2: поле не поворачивается).
@@ -943,6 +1015,10 @@ export class Game extends Control {
     if (this._next_pending) return;
     Audio.play(Audio.CLICK);
     this._analytics_end('restart'); // после победы попытки уже нет — ничего
+    if (!this.finished) { // сессия 49: «Заново» — поле с нуля (ход за ходом сохранённое поле забывается)
+      this.moves = [];
+      this.save_attempt();
+    }
     this._restart_same();
   }
 
@@ -964,6 +1040,29 @@ export class Game extends Control {
     if (this.finished || this.paused || this._next_pending || this.hearts_panel.visible) return;
     Audio.play(Audio.CLICK);
     this.open_pause();
+  }
+
+  // Магазин с уровня (сессия 48): круглая кнопка справа в шапке, на месте прежней «Заново». Видна, когда магазин
+  // открыт (Shop.is_open: Яндекс Игры, платежи ответили, в каталоге есть наши товары); без неё место справа пустое,
+  // заголовок по центру. Пока окно открыто, уровень на паузе (как с окном паузы): поле и прогресс не трогаются.
+  _sync_shop() {
+    const on = Shop.is_open();
+    this.shop_button.visible = on;
+    if (!on && this.shop_panel && this.shop_panel.visible) this.shop_panel.close();
+  }
+
+  _on_shop_pressed() {
+    if (this.finished || this.paused || this._next_pending || this.hearts_panel.visible || !Shop.is_open()) return;
+    Audio.play(Audio.CLICK);
+    this.open_shop();
+  }
+
+  open_shop() {
+    this.paused = true;
+    this.drag.cancel();
+    this.coach.postpone();
+    YSDK.gameplay_stop();
+    this.shop_panel.open();
   }
 
   // Окно паузы: настройки звука, «Продолжить», «В меню». GameplayAPI на это время стоит.

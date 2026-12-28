@@ -38,6 +38,10 @@ export const GameState = {
   // Попытки уровней (сессия 25): только на этом устройстве, в облачное сохранение не входят.
   ATTEMPTS_PATH: 'attempts.cfg',
   ATTEMPTS_MAX: 30,
+  // Сессия 49: поле попытки — засчитанные ходы [слот лотка, x, y, w, h] по порядку (повтор даёт то же поле, лоток и
+  // очки). Больше ATTEMPT_MOVES_MAX ходов или битый ход — поле не восстанавливается (сердца и подсказки остаются).
+  ATTEMPT_MOVES_MAX: 400,
+  ATTEMPT_SIG_MAX: 64,
   BUS_MUSIC: 'Music',
   BUS_SFX: 'SFX',
   LANGUAGES: ['ru', 'en', 'tr', 'es', 'pt', 'fr', 'de', 'it'], // сессия 26: + es, pt, fr; сессия 30: + de, it
@@ -65,8 +69,10 @@ export const GameState = {
   requested_level: 0,
   hearts_outs: new Map(),
   // Незаконченные попытки (сессия 25): ключ 'l:<уровень>' или 'd:<дата задачи дня>' ->
-  // {left, mistakes, revives, free_used, hints}. Сердца, ошибки и подсказки уровня живут до победы на нём: выход в
-  // меню, перезагрузка и «Заново» в окне «Сердца закончились» их не возвращают. Порядок Map — от старых к новым.
+  // {left, mistakes, revives, free_used, hints, moves, sig}. Сердца, ошибки и подсказки уровня живут до победы на нём:
+  // выход в меню, перезагрузка и «Заново» в окне «Сердца закончились» их не возвращают. Сессия 49: и поле — moves
+  // (засчитанные ходы) и sig (подпись уровня, Game.level_sig: уровень изменился — старые ходы к нему не подходят);
+  // «Заново» в окне сердец поле очищает. Порядок Map — от старых к новым.
   attempts: new Map(),
   music_on: true,
   sfx_on: true,
@@ -233,7 +239,7 @@ export const GameState = {
   // Запись попытки по ключу или null.
   attempt_of(key) {
     const r = GameState.attempts.get(key);
-    return r ? { ...r } : null;
+    return r ? { ...r, moves: r.moves.map((m) => m.slice()) } : null;
   },
   // Запомнить попытку: запись — в конец (самые старые вытесняются сверх ATTEMPTS_MAX); у задачи дня хранится только
   // текущая дата.
@@ -269,7 +275,20 @@ export const GameState = {
     if (!isDict(raw)) return null;
     const n = (v) => (isNum(v) ? Math.max(0, gdInt(v)) : 0);
     return { left: n(raw.left), mistakes: n(raw.mistakes), revives: n(raw.revives), free_used: raw.free_used === true,
-      hints: n(raw.hints) };
+      hints: n(raw.hints), moves: GameState._moves_from_save(raw.moves),
+      sig: typeof raw.sig === 'string' && raw.sig.length <= GameState.ATTEMPT_SIG_MAX ? raw.sig : '' };
+  },
+  // Ходы поля из сохранения: массив [слот, x, y, w, h] целых (слот 0..2, w и h от 1). Что-то не так — пусто (поле с
+  // нуля): ходы зависят друг от друга, часть без остальных не годится.
+  _moves_from_save(raw) {
+    if (!Array.isArray(raw) || raw.length > GameState.ATTEMPT_MOVES_MAX) return [];
+    const out = [];
+    for (const m of raw) {
+      if (!Array.isArray(m) || m.length !== 5 || !m.every((v) => Number.isInteger(v) && v >= 0 && v <= 1000)) return [];
+      if (m[0] > 2 || m[3] < 1 || m[4] < 1) return [];
+      out.push(m.slice());
+    }
+    return out;
   },
   _store_attempts() {
     if (!Storage.save(GameState.ATTEMPTS_PATH, { attempts: mapToObj(GameState.attempts) })) console.warn('Не удалось сохранить попытку');

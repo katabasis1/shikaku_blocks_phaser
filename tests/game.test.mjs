@@ -31,6 +31,7 @@ import { HeartsPanel } from '../src/scenes/ui/hearts_panel.js';
 import { WinPanel } from '../src/scenes/ui/win_panel.js';
 import { Game } from '../src/scenes/game/game.js';
 import { ChapterCard } from '../src/scenes/game/chapter_card.js';
+import { Block } from '../src/scenes/game/block.js';
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return !!c; };
@@ -355,9 +356,40 @@ check(dead_tested > 0, 'не нашлось ни одного тупиковог
   check(scenes[scenes.length - 1] === LabLevels.SCENE, '«Лаборатория»: «В меню» не на её экран');
 }
 
-// --- Попытка уровня (сессия 25): ошибка и подсказка запоминаются; выход и возврат, новая сцена, перезагрузка —
-// сердца и подсказки как были, поле с нуля; сердца кончились — «Заново» в окне: сердца полные, ошибки и подсказки
-// остаются, звёзд 1; победа стирает попытку, «Переиграть» — с нуля. Задача дня — по ключу даты.
+// --- Попытка уровня (сессия 25, поле — сессия 49): ошибка, подсказка и каждый ход запоминаются; выход и возврат, новая
+// сцена, перезагрузка — сердца, подсказки и поле (блоки на местах, лоток, очки, серия) как были, без звука и полёта;
+// сердца кончились при непустом поле и ушёл — на возврате то же поле и снова окно сердец; «Заново» в окне: поле с нуля,
+// сердца полные, ошибки и подсказки остаются, звёзд 1; сердца кончились при пустом поле — возврат с полными сердцами;
+// подпись уровня другая или ход битый — поле с нуля, сердца и подсказки остаются; с восстановленного поля уровень
+// проходится, победа стирает попытку, «Переиграть» — с нуля. Задача дня — по ключу даты.
+const dims_key = (b) => (b == null ? '-' : `${Math.min(b.cells.x, b.cells.y)}x${Math.max(b.cells.x, b.cells.y)}`);
+const field_snap = (g) => ({
+  moves: JSON.stringify(g.moves.map((m) => [m.slot, m.rect.x, m.rect.y, m.rect.w, m.rect.h])),
+  score: g.level_score, streak: g.line_streak, tray: g.tray.blocks.map(dims_key).join(','),
+  queue: JSON.stringify(g.tray.queue.map((q) => [q.x, q.y])),
+});
+function same_field(tag, g, snap) {
+  const now = field_snap(g);
+  const on_board = g.moves.every((m) => g.board.holds(m.block, m.rect) && m.block.get_parent() === g.board.blocks_root
+    && m.block.position.distance_to(new Vector2(m.rect.x * Block.CELL, m.rect.y * Block.CELL)) < 0.01
+    && Math.abs(m.block.scale.x - 1) < 1e-6 && m.block.cells.x === m.rect.w && m.block.number_cell.x >= 0);
+  const in_tray = g.tray.blocks.every((b, i) => b == null || b.get_parent() === g.tray.slots[i]);
+  return check(now.moves === snap.moves && now.score === snap.score && now.streak === snap.streak && now.tray === snap.tray
+    && now.queue === snap.queue && on_board && in_tray,
+    `${tag}: поле ${now.moves} (было ${snap.moves}), очки ${now.score}/${snap.score}, лоток ${now.tray}/${snap.tray}, на поле ${on_board}`);
+}
+const own_move = (g = game) => {
+  const m = g.tray.find_move(g.level_data.solution, g.board);
+  if (m.slot === undefined) return false;
+  drop(m.slot, m.rect); tick();
+  return true;
+};
+const scene_at = (lvl) => {
+  const g = load('res://scenes/game/game.tscn').instantiate();
+  GameState.requested_level = lvl;
+  root.add_child(g); run(3 * DT);
+  return g;
+};
 {
   const lvl = 12, key = `l:${lvl}`;
   GameState.clear_attempt(key);
@@ -367,26 +399,33 @@ check(dead_tested > 0, 'не нашлось ни одного тупиковог
   if (check(mv && game.hearts.is_limited() && max >= 2, `L${lvl}: нет сердец или тупика`)) {
     drop(mv[0], mv[1]); game.flush_mistake();
     game.hints.give(); run(0.5);
+    check(own_move(), `L${lvl}: нет своего хода`);
     const placed = game.moves.length;
     const rec = GameState.attempt_of(key);
-    check(rec && rec.left === max - 1 && rec.mistakes === 1 && rec.hints === 1 && placed >= 1, `попытка: ${JSON.stringify(rec)}`);
-    const same_run = (tag) => check(game.level === lvl && game.moves.length === 0 && game.hearts.left === max - 1
-      && game.hearts.mistakes === 1 && game.hints.used === 1 && !game.hint_counter.visible && game.can_play(),
-      `${tag}: ходов ${game.moves.length}, сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes}, подсказок ${game.hints.used}`);
+    check(rec && rec.left === max - 1 && rec.mistakes === 1 && rec.hints === 1 && placed >= 2 && rec.moves.length === placed
+      && rec.sig === game.level_sig() && rec.sig !== '', `попытка: ${JSON.stringify(rec)}`);
+    const snap = field_snap(game);
+    check(snap.score > 0, 'очки уровня не набраны');
+    const same_run = (tag, g = game) => check(g.level === lvl && g.hearts.left === max - 1
+      && g.hearts.mistakes === 1 && g.hints.used === 1 && !g.hint_counter.visible && g.can_play() && !g.hearts_panel.visible,
+      `${tag}: сердец ${g.hearts.left}/${max}, ошибок ${g.hearts.mistakes}, подсказок ${g.hints.used}`) && same_field(tag, g, snap);
+    GameState.clear_attempt('l:4'); // уровень 4 трогали тесты выше — его поле тоже хранится
     game.start_level(4); tick();
+    check(game.moves.length === 0, 'другой уровень: поле не с нуля');
+    const s0 = sounds.length;
     game.start_level(lvl); tick();
     same_run('другой уровень и назад');
+    run(1.0);
+    check(!sounds.slice(s0).includes(Audio.PLACE), 'восстановление поля со звуком постановки');
+    same_run('другой уровень и назад, через секунду');
     GameState.attempts = new Map(); GameState.load_attempts();
     game.start_level(lvl); tick();
     same_run('перезагрузка');
     // Выход в меню и возврат — новая сцена игры.
-    const g2 = load('res://scenes/game/game.tscn').instantiate();
-    GameState.requested_level = lvl;
-    root.add_child(g2); run(3 * DT);
-    check(g2.level === lvl && g2.hearts.left === max - 1 && g2.hints.used === 1 && g2.moves.length === 0,
-      `новая сцена: уровень ${g2.level}, сердец ${g2.hearts.left}, подсказок ${g2.hints.used}`);
+    const g2 = scene_at(lvl);
+    same_run('новая сцена', g2);
     g2.queue_free(); run(2 * DT);
-    // Сердца кончились — «Заново» в окне сердец.
+    // Сердца кончились при непустом поле: ушёл — на возврате то же поле и окно сердец; «Заново» в окне — поле с нуля.
     const burn = () => {
       let guard = 0;
       while (!game.hearts.is_out() && guard++ < 12) {
@@ -396,22 +435,60 @@ check(dead_tested > 0, 'не нашлось ни одного тупиковог
       }
       return game.hearts.is_out();
     };
-    if (check(burn() && game.hearts_panel.visible, 'сердца не кончились или окна нет')) {
+    if (check(burn() && game.hearts_panel.visible && game.moves.length === placed, 'сердца не кончились или окна нет')) {
       const mis = game.hearts.mistakes;
+      const out = GameState.attempt_of(key);
+      check(out.left === 0 && out.moves.length === placed, `сердца кончились: попытка ${JSON.stringify(out)}`);
+      game._on_home_pressed();
+      game.start_level(4); tick();
+      game.start_level(lvl); tick();
+      check(game.hearts.is_out() && game.hearts_panel.visible && !game.can_play() && game.hearts.mistakes === mis,
+        `возврат после «Сердца закончились»: сердец ${game.hearts.left}/${max}, окно ${game.hearts_panel.visible}`);
+      same_field('возврат после «Сердца закончились»', game, snap);
+      const g3 = scene_at(lvl);
+      check(g3.hearts.is_out() && g3.hearts_panel.visible && !g3.can_play(), 'новая сцена после «Сердца закончились»: нет окна сердец');
+      same_field('новая сцена после «Сердца закончились»', g3, snap);
+      g3.queue_free(); run(2 * DT);
       game.hearts_panel.restart_pressed.emit(); tick();
       check(!game.hearts_panel.visible && game.hearts.left === max && game.hearts.mistakes === mis && game.hints.used === 1
-        && game.hearts.revives === 0 && game.moves.length === 0 && game.can_play() && game.hearts.stars(game.hints.used) === 1,
-        `«Заново» в окне: сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes} (было ${mis}), подсказок ${game.hints.used}`);
-      check(GameState.attempt_of(key).left === max, '«Заново» в окне: попытка не записана');
+        && game.hearts.revives === 0 && game.moves.length === 0 && game.can_play() && game.hearts.stars(game.hints.used) === 1
+        && game.tray.remaining_count() === game.level_data.pieces.length && game.level_score === 0,
+        `«Заново» в окне: сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes} (было ${mis}), подсказок ${game.hints.used}, ходов ${game.moves.length}`);
+      const after = GameState.attempt_of(key);
+      check(after.left === max && after.moves.length === 0, `«Заново» в окне: попытка ${JSON.stringify(after)}`);
     }
-    // Сердца кончились и «В меню»: на возврате — полные сердца, ошибки остаются.
-    if (check(burn(), 'второй раз сердца не кончились')) {
+    // Сердца кончились при пустом поле и «В меню»: на возврате — полные сердца, ошибки остаются.
+    if (check(game.moves.length === 0 && burn(), 'второй раз сердца не кончились')) {
       const mis = game.hearts.mistakes;
       game._on_home_pressed();
       game.start_level(lvl); tick();
-      check(game.hearts.left === max && game.hearts.mistakes === mis && !game.hearts_panel.visible && game.can_play(),
-        `возврат после «Сердца закончились»: сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes}`);
+      check(game.hearts.left === max && game.hearts.mistakes === mis && !game.hearts_panel.visible && game.can_play()
+        && game.moves.length === 0, `возврат после «Сердца закончились»: сердец ${game.hearts.left}/${max}, ошибок ${game.hearts.mistakes}`);
     }
+    // Подпись уровня другая (игра обновилась, уровень собран иначе) или ход битый — поле с нуля, сердца и подсказки те же.
+    if (check(own_move() && game.moves.length === 1 && GameState.attempt_of(key).moves.length === 1, 'свой ход не записан в попытку')) {
+      const base = GameState.attempt_of(key);
+      const left = game.hearts.left, hints = game.hints.used, mis = game.hearts.mistakes;
+      const m0 = base.moves[0];
+      const cases = [['подпись другая', { sig: 'v1:00000000' }], ['ход за край', { moves: [[m0[0], 0, 0, 30, 1]] }],
+        ['ход на занятое', { moves: [m0, m0] }], ['поле полное', { moves: game.level_data.solution.map((r) => [0, r.x, r.y, r.w, r.h]) }]];
+      for (const [tag, patch] of cases) {
+        GameState.save_attempt(key, { ...base, ...patch });
+        game.start_level(4); tick();
+        game.start_level(lvl); tick();
+        check(game.moves.length === 0 && game.level_score === 0 && game.level_data.solution.every((r) => game.board.is_free(r))
+          && game.tray.remaining_count() === game.level_data.pieces.length && game.hearts.left === left
+          && game.hearts.mistakes === mis && game.hints.used === hints && game.can_play() && !game.finished,
+          `${tag}: ходов ${game.moves.length}, сердец ${game.hearts.left}/${left}, подсказок ${game.hints.used}/${hints}`);
+        check(GameState.attempt_of(key).moves.length === 0, `${tag}: битое поле осталось в записи`);
+      }
+    }
+    // С восстановленного поля уровень проходится до конца.
+    check(own_move() && own_move(), 'свои ходы перед выходом');
+    const snap2 = field_snap(game);
+    game.start_level(4); tick();
+    game.start_level(lvl); tick();
+    same_field('перед прохождением', game, snap2);
     if (solve_with_hints(lvl)) {
       check(GameState.attempt_of(key) === null, 'победа не стёрла попытку');
       check(game.hearts.stars(game.hints.used) === 1, `звёзд за уровень ${game.hearts.stars(game.hints.used)} (ждали 1)`);
@@ -429,10 +506,12 @@ check(dead_tested > 0, 'не нашлось ни одного тупиковог
   const dmv = find_dead_end();
   if (check(dmv, 'задача дня: нет тупика')) {
     drop(dmv[0], dmv[1]); game.flush_mistake();
-    const left = game.hearts.left;
+    check(own_move(), 'задача дня: нет своего хода');
+    const left = game.hearts.left, dsnap = field_snap(game);
     game.start_level(4); tick();
     game.start_level(DailyChallenge.current_level(), true); tick();
     check(GameState.attempt_of(dkey) && game.hearts.left === left && game.hearts.mistakes === 1, `задача дня: сердец ${game.hearts.left} (ждали ${left})`);
+    same_field('задача дня', game, dsnap);
   }
   GameState.clear_attempt(dkey);
   // «Лаборатория» попыток не хранит.

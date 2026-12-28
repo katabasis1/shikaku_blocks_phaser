@@ -202,7 +202,8 @@ function loadScript() {}
 const code = fs.readFileSync(path.join(DIST, 'game.js'), 'utf8');
 vm.runInThisContext(code, { filename: path.join(DIST, 'game.js') });
 
-// Сценарий (нужна сборка --debug: window.__shikaku): меню -> уровень 1 подсказками до победы -> «Далее» ->
+// Сценарий (нужна сборка --debug: window.__shikaku): меню -> уровень 1 (окно магазина с уровня: открыть, Esc —
+// закрыто, пауза снята, окно паузы не открылось; сессия 50) -> подсказками до победы -> «Далее» ->
 // карта -> лидеры -> лаборатория -> альбом -> пауза; на каждом шаге — кадры без исключений и с отрисовкой.
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const key = (k, code = k) => { for (const t of ['keydown', 'keyup']) win.dispatchEvent({ type: t, key: k, code, repeat: false, preventDefault() {} }); };
@@ -223,6 +224,13 @@ async function scenario() {
   const go = (f) => { const c = SceneTree.change_scene_to_file(f); if (c !== 0) throw new Error('сцена не найдена ' + f); };
   await step('Enter в меню', () => key('Enter'), 3);
   await step('уровень 1', () => { if (!/game\.tscn/.test(scene())) go('res://scenes/game/game.tscn'); }, 3);
+  await step('магазин на уровне, Esc', async () => {
+    const g = SceneTree.current_scene;
+    g.open_shop(); await sleep(0.6);
+    if (!g.shop_panel.visible || !g.paused) throw new Error('окно магазина не открылось');
+    key('Escape'); await sleep(0.6);
+    if (g.shop_panel.visible || g.paused || g.pause_panel.visible) throw new Error('Esc не закрыл магазин или открыл паузу');
+  }, 1);
   await step('ход подсказками до победы', async () => {
     const g = SceneTree.current_scene;
     for (let i = 0; i < 60 && !g.finished; i++) { g.hints.give(); await sleep(0.6); }

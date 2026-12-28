@@ -360,10 +360,11 @@ check(game.tray.remaining_count() === rem2 - 1 && GameState.stock_left('hints') 
 H.request(); run(1.0);
 check(game.tray.remaining_count() === rem2 - 2 && GameState.stock_left('hints') === 9 && game.hint_count.text === '9',
   `вторая — из запаса: на кнопке 9 (${game.hint_count.text})`);
-// Вернулся на уровень (меню, магазин, перезагрузка): взятые подсказки попытки остаются (сессия 25), поле — с нуля;
-// бесплатная уже потрачена — на кнопке только запас.
+// Вернулся на уровень (меню, магазин, перезагрузка): взятые подсказки попытки остаются (сессия 25), поле тоже
+// (сессия 49: блоки сохраняются после каждого хода); бесплатная уже потрачена — на кнопке только запас.
 game.start_level(lvl2); tick();
 check(H.used === 2 && H.free_left() === 0 && game.hint_count.text === '9', `возврат на уровень: бесплатная потрачена, на кнопке запас 9 (${game.hint_count.text})`);
+check(game.tray.remaining_count() === rem2 - 2 && game.placed_rects().length === 2, `возврат на уровень: 2 поставленных блока на месте (${game.placed_rects().length})`);
 GameState.clear_attempt(`l:${lvl2}`);
 game.start_level(lvl); tick();
 

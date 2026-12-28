@@ -461,6 +461,23 @@ export class Board extends Control {
     ft.tween_callback(() => this._float_landed(block, r));
   }
 
+  // Сессия 49: блок сразу на месте r — без полёта, удара, звука и сигнала landed. Восстановление поля попытки при
+  // возврате на уровень (Game._restore_field).
+  place_block_now(block, r) {
+    r = R(r.x, r.y, r.w, r.h);
+    Board.reparent_keep_global(block, this.blocks_root);
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) this._occupant[y * this.cols + x] = block;
+    this._blocks.set(block, r);
+    block.modulate = new Color(1, 1, 1, 1);
+    this._sort_block(block, r);
+    block.end_slide();
+    block.number_cell = this._number_cell_in(r);
+    block.set_lifted(false, 0.0);
+    block.z_index = 0;
+    block.position = new Vector2(r.x * CELL, r.y * CELL);
+    block.scale = ONE();
+  }
+
   _float_start(block, number_cell) {
     block.end_slide();
     block.number_cell = number_cell;
