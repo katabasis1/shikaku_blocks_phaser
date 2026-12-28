@@ -6,7 +6,8 @@
 // уровень идёт дальше с того же поля (блоки, лоток, сердца, очки); Esc не открывает заодно паузу; платежи отвалились —
 // окно закрыто, уровень идёт; при паузе, окне сердец, победе кнопка не действует; уровень сменился при открытом окне —
 // окно убрано; вышел с уровня после магазина и вернулся — поле на месте. «Без рекламы» рекламу за подсказку не
-// отключает: значок рекламы, showRewarded у Яндекса, подсказка только после rew_reward.
+// отключает: значок рекламы, showRewarded у Яндекса, подсказка только после rew_reward. Сессия 51: кнопки окна на уровне
+// при наведении растут ×1,05 (курсор «рука»), как в меню; касание пальцем — не наведение.
 import '../src/res_index.js';
 import '../src/scripts_index.js';
 import { load } from '../src/gd/resources.js';
@@ -14,7 +15,10 @@ import { SceneTree } from '../src/gd/node.js';
 import { Window } from '../src/gd/scene.js';
 import { ThemeDB } from '../src/gd/control.js';
 import { Vector2 } from '../src/gd/math.js';
-import { InputEventKey, InputEventMouseButton, MOUSE_BUTTON_LEFT, KEY_ESCAPE, KEY_H, Viewport } from '../src/gd/input.js';
+import { InputEventKey, InputEventMouseButton, InputEventMouseMotion, MOUSE_BUTTON_LEFT, KEY_ESCAPE, KEY_H, Viewport,
+  DEVICE_ID_EMULATION } from '../src/gd/input.js';
+import { CURSOR_POINTING_HAND } from '../src/gd/control.js';
+import { Desktop } from '../src/scripts/desktop.js';
 import { Time } from '../src/core/env.js';
 import { GameState } from '../src/autoload/game_state.js';
 import { Audio } from '../src/autoload/audio.js';
@@ -236,6 +240,49 @@ check(GameState.no_ads && YSDK.is_rewarded_available() && H.needs_ad() && game.h
   run(1.0);
   check(named('showRewarded').length === shows + 2 && game.tray.remaining_count() === rem - 1, 'досмотрел — подсказка поставлена');
   YSDK._ad_kind = YSDK.AD_NONE;
+}
+
+// ---------- 11. Сессия 51: наведение в окне магазина на уровне — как в меню (кнопки растут ×1,05, курсор-«рука») ----------
+// Было: окно создавалось после Desktop.add_hover_all(this) — в меню кнопки росли, на уровне оставались статичными.
+{
+  const hover_to = (p) => {
+    const e = new InputEventMouseMotion(); e.position = p.clone(); e.global_position = p.clone(); e.button_mask = 0;
+    Viewport.push_input(e); run(0.3);
+  };
+  const away = new Vector2(4, 4);
+  const buttons_of = (pn) => pn.find_children('*', 'BaseButton', true, false);
+  const cursors = (pn) => buttons_of(pn).map((b) => b.mouse_default_cursor_shape);
+  click(sbtn);
+  check(panel.visible && game.paused, 'окно магазина открыто для проверки наведения');
+  const btns = buttons_of(panel);
+  check(btns.length >= 4 && btns.every((b) => b.gui_input.get_connections().length > 0 && b.mouse_exited.get_connections().length > 0),
+    `у всех кнопок окна на уровне есть наведение: ${btns.map((b) => b.name)}`);
+  check(cursors(panel).every((c) => c === CURSOR_POINTING_HAND), 'курсор над кнопками окна — «рука»');
+  const price = panel.rows.get('hints_10').price, done = panel.done_button;
+  check(Desktop.is_hovered(price) === false && price.scale.is_equal_approx(new Vector2(1, 1)), 'до наведения цена ×1');
+  hover_to(center(price));
+  check(Desktop.is_hovered(price) && price.scale.is_equal_approx(new Vector2(Desktop.HOVER_SCALE, Desktop.HOVER_SCALE)),
+    `наведение на цену «10 подсказок» — растёт: ${price.scale}`);
+  hover_to(center(done));
+  check(!Desktop.is_hovered(price) && price.scale.is_equal_approx(new Vector2(1, 1)), `ушёл с цены — снова ×1: ${price.scale}`);
+  check(Desktop.is_hovered(done) && done.scale.is_equal_approx(new Vector2(Desktop.HOVER_SCALE, Desktop.HOVER_SCALE)),
+    `наведение на «ГОТОВО» — растёт: ${done.scale}`);
+  hover_to(away);
+  check(!Desktop.is_hovered(done) && done.scale.is_equal_approx(new Vector2(1, 1)), 'ушёл с окна — «ГОТОВО» ×1');
+  // Касание (эмуляция мыши) — не наведение.
+  { const e = new InputEventMouseMotion(); const p = center(price); e.position = p.clone(); e.global_position = p.clone();
+    e.device = DEVICE_ID_EMULATION; Viewport.push_input(e); run(0.3); }
+  check(!Desktop.is_hovered(price), 'касание пальцем — цена не растёт');
+  hover_to(away);
+  key(KEY_ESCAPE);
+  check(!panel.visible && !game.paused, 'Esc — окно закрыто');
+  // В меню — те же кнопки окна с наведением (окно то же, ShopPanel; меню собирает наведение до add_hover_all).
+  const menu = load('res://scenes/menu/menu.tscn').instantiate();
+  root.add_child(menu); run(3 * DT);
+  const mb = buttons_of(menu.shop_panel);
+  check(mb.length === btns.length && mb.every((b) => b.gui_input.get_connections().length > 0),
+    `в меню у окна те же ${mb.length} кнопок с наведением`);
+  menu.queue_free(); run(2 * DT);
 }
 
 YSDK.is_available = false;

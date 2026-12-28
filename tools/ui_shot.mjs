@@ -6,6 +6,8 @@
 // -> <fmt>_<lang>_shop_{menu,open,owned,long}.png: меню; окно; «Без рекламы» куплено + итог; длинные цены и подменённая
 // валюта (12 490 KZT, 199 MOCK, 1359 RUB; сессия 45 — RUB, как у живого Яндекса).
 // В консоль — замеры настоящими шрифтами: название в колонке, описание, цена/«КУПЛЕНО» в кнопке, карточка в экране.
+// Сессия 51: --mode hearts — купленные сердца «+N» у сердец на уровне (см. hearts_shots ниже).
+// Сессия 53: --mode hearts_fit — подгонка «+N» под свободное место (сессия 52) настоящими шрифтами (см. hearts_fit ниже).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,6 +85,123 @@ async function shop_shots(cdp, fmt, lang) {
   console.log(fmt, lang, 'shop', 'открыт', open, 'не влезло:', JSON.stringify([...m1.bad, ...m2.bad, ...m3.bad]));
   for (const l of [...m1.info, '-- куплено:', ...m2.info, '-- длинные цены:', ...m3.info]) console.log('   ', l);
 }
+// Сессия 51: --mode hearts — уровень с сердцами и купленным запасом «+N» справа сверху от сердец
+// -> <fmt>_<lang>_hearts_{s0,s5,s10,s4,s0_after,out}.png: без запаса; +5; +10; ошибка сожгла купленное (+5 -> +4, бесплатные
+// целы); запас кончился — горят бесплатные; окно «Сердца закончились». В консоль — места сердец, «+N» и плашки.
+const HEARTS_MEASURE = `(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, hb = g.hearts_bar, l = hb.stock_label;
+  const r = (c) => { const q = c.get_global_rect(); return [q.position.x, q.position.y, q.size.x, q.size.y].map((v) => Math.round(v)); };
+  const last = hb.get_global_transform().xform(hb.heart_rect(hb.max_hearts - 1).end);
+  return JSON.stringify({ left: g.hearts.left, stock: S.GameState.stock_left('revives'), label: l.visible ? l.text : '',
+    label_rect: r(l), last_heart_end: [Math.round(last.x), Math.round(last.y)], pill: r(g.remaining_label), hint: r(g.hint_button) }); })()`;
+async function hearts_shots(cdp, fmt, lang) {
+  await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});
+    S.GameState.learn(0x7fffffff); S.GameState.level = Math.max(S.GameState.level, 12);
+    S.SceneTree.change_scene_to_file('res://scenes/game/game.tscn'); })()`);
+  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.hearts_bar', 60000);
+  await sleep(1500);
+  await cdp.eval(`(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, G = S.GameState;
+    G.shop_paid = new Map(); G.shop_spent = { hints: 0, revives: 0 }; G.clear_attempt('l:12');
+    g.start_level(12); if (g.chapter_card.is_shown()) g.chapter_card.dismiss(); g.update_hud(); })()`);
+  await sleep(1500);
+  const shot = async (name) => {
+    fs.writeFileSync(path.join(out, `${fmt}_${lang}_hearts_${name}.png`), await cdp.screenshot('png'));
+    console.log(fmt, lang, name, await cdp.eval(HEARTS_MEASURE));
+  };
+  await shot('s0');
+  await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.add_stock('revives', 5, 'shot-1'); S.SceneTree.current_scene.update_hud(); })()`);
+  await sleep(1200);
+  await shot('s5');
+  await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.add_stock('revives', 5, 'shot-2'); S.SceneTree.current_scene.update_hud(); })()`);
+  await sleep(1200);
+  await shot('s10');
+  // Ошибка — как в Game._on_mistake, без блока: сгорает купленное (сперва запас).
+  const lose = `(() => { const g = window.__shikaku.SceneTree.current_scene; g.lose_heart(); g.update_hud(); })()`;
+  for (let i = 0; i < 6; i++) await cdp.eval(lose);
+  await sleep(250);
+  await shot('s4_burn');
+  await sleep(1500);
+  await shot('s4');
+  for (let i = 0; i < 4; i++) await cdp.eval(lose);
+  await sleep(1500);
+  await shot('s0_after');
+  await cdp.eval(lose);
+  await sleep(1500);
+  await shot('s0_lost1');
+  await cdp.eval(lose); await cdp.eval(lose);
+  await cdp.eval(`(() => { const g = window.__shikaku.SceneTree.current_scene; if (g.hearts.is_out()) g._on_hearts_out(); })()`);
+  await sleep(1800);
+  await shot('out');
+}
+// Сессия 53: --mode hearts_fit — подгонка «+N» (сессия 52, HeartsBar._layout_stock / Game.heart_stock_room) настоящими
+// шрифтами. Уровень с сердцами; блоков 1…20 (в паке до 17) × запас FIT_STOCK: правый край «+N» (масштаб 1) не правее
+// кнопки подсказки и видимой плашки «Осталось блоков» (в портрете она в том же ряду) минус Game.HEART_STOCK_GAP,
+// на последнее сердце заходит не больше HeartsBar.STOCK_IN_MAX, кегль не меньше STOCK_FONT_MIN_K от своего.
+// В консоль — «FIT <fmt> <lang>: ok N, bad M», худшие зазоры и каждый провал; снимок самого тесного случая
+// -> <fmt>_<lang>_fit_tight.png. Итог — «FIT ВСЕГО ok N, bad M».
+const FIT_STOCK = [1, 5, 9, 10, 15, 50, 100];
+let fit_ok = 0, fit_bad = 0;
+async function hearts_fit(cdp, fmt, lang) {
+  await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});
+    S.GameState.learn(0x7fffffff); S.GameState.level = Math.max(S.GameState.level, 12);
+    S.SceneTree.change_scene_to_file('res://scenes/game/game.tscn'); })()`);
+  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.hearts_bar', 60000);
+  await sleep(1500);
+  await cdp.eval(`(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, G = S.GameState;
+    G.reduce_motion = true; G.shop_paid = new Map(); G.shop_spent = { hints: 0, revives: 0 }; G.clear_attempt('l:12');
+    g.start_level(12); if (g.chapter_card.is_shown()) g.chapter_card.dismiss(); g.update_hud(); })()`);
+  await sleep(1200);
+  const res = JSON.parse(await cdp.eval(`(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, G = S.GameState;
+    const hb = g.hearts_bar, l = hb.stock_label, HB = hb.constructor, GAP = g.constructor.HEART_STOCK_GAP;
+    const xf = hb.get_global_transform(), out = [];
+    const rc = (c) => c.get_global_rect();
+    const real_count = g.tray.remaining_count;
+    for (const n of Array.from({ length: 20 }, (_, i) => i + 1)) for (const s of ${JSON.stringify(FIT_STOCK)}) {
+      G.shop_paid = new Map(); G.shop_spent = { hints: 0, revives: 0 }; hb.show_stock(0);
+      G.add_stock('revives', s, 'fit-' + n + '-' + s);
+      g.tray.remaining_count = () => n;
+      g.update_hud();
+      hb._stock_pop_from = -1.0; hb._sync_stock(); // без роста: подпись сразу видна, масштаб 1
+      const p0 = xf.xform(l.position), p1 = xf.xform(l.position.add(l.size));
+      const hr = hb.heart_rect(hb.max_hearts - 1), hs = hb.heart_size();
+      const he = xf.xform(hr.end).x;
+      const hint = rc(g.hint_button).position.x;
+      const pill_on = g.remaining_label.pill && g.remaining_label.pill.visible && rc(g.remaining_label).position.y < rc(hb).end.y && rc(g.remaining_label).end.y > rc(hb).position.y;
+      const pr = g.remaining_label.pill_rect(), pill = rc(g.remaining_label).position.x + pr.position.x;
+      const fs = l.get_theme_font_size('font_size'), fs0 = Math.max(12, Math.round(HB.STOCK_FONT * hs / HB.HEART));
+      out.push({ n, s, text: l.text, vis: l.visible, x0: p0.x, x1: p1.x, he, hs, hint, pill: pill_on ? pill : null, fs, fs0,
+        to_hint: hint - p1.x, to_pill: pill_on ? pill - p1.x : null, into_heart: (he - p0.x) / hs, rem: g.remaining_label.text });
+    }
+    g.tray.remaining_count = real_count; delete g.tray.remaining_count; g.update_hud();
+    return JSON.stringify(out); })()`));
+  let ok = 0, bad = 0, tight = null;
+  const GAP = 4.0 - 0.5;
+  for (const r of res) {
+    const room = Math.min(r.to_hint, r.to_pill == null ? Infinity : r.to_pill);
+    const fails = [];
+    if (!r.vis || r.text !== `+${r.s}`) fails.push(`подпись ${r.vis ? r.text : 'не видна'}`);
+    if (r.to_hint < GAP) fails.push(`до подсказки ${r.to_hint.toFixed(1)}`);
+    if (r.to_pill != null && r.to_pill < GAP) fails.push(`до плашки ${r.to_pill.toFixed(1)}`);
+    if (r.into_heart > 0.45 + 0.01) fails.push(`на сердце ${(r.into_heart * 100).toFixed(0)}%`);
+    if (r.fs < Math.max(12, Math.floor(r.fs0 * 0.7))) fails.push(`кегль ${r.fs}/${r.fs0}`);
+    if (fails.length) { bad++; console.log('  FAIL', fmt, lang, `блоков ${r.n}, +${r.s}:`, fails.join('; '), '|', r.rem); } else ok++;
+    // Самый тесный: сильнее всего уменьшен кегль, потом меньше всего зазор, потом дальше всего на сердце.
+    const key = [r.fs / r.fs0, room, -r.into_heart];
+    if (tight == null || key[0] < tight.key[0] - 1e-9 || (Math.abs(key[0] - tight.key[0]) < 1e-9
+      && (key[1] < tight.key[1] - 0.05 || (Math.abs(key[1] - tight.key[1]) <= 0.05 && key[2] < tight.key[2])))) tight = { ...r, room, key };
+  }
+  fit_ok += ok; fit_bad += bad;
+  const shrunk = res.filter((r) => r.fs < r.fs0), shifted = res.filter((r) => r.into_heart > 0.16 + 0.01);
+  console.log(`FIT ${fmt} ${lang}: ok ${ok}, bad ${bad}; самый тесный: блоков ${tight.n}, +${tight.s} — зазор ${tight.room.toFixed(1)} px`
+    + ` (до подсказки ${tight.to_hint.toFixed(1)}${tight.to_pill == null ? '' : ', до плашки ' + tight.to_pill.toFixed(1)}),`
+    + ` на сердце ${(tight.into_heart * 100).toFixed(0)}%, кегль ${tight.fs}/${tight.fs0}; сдвинуто ${shifted.length}, мельче ${shrunk.length} из ${res.length}`);
+  // Снимок самого тесного случая (без «пуфа»: запас ставится заново, число блоков — подменой).
+  await cdp.eval(`(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, G = S.GameState;
+    G.shop_paid = new Map(); G.shop_spent = { hints: 0, revives: 0 }; g.hearts_bar.show_stock(0);
+    G.add_stock('revives', ${tight.s}, 'fit-shot'); g.tray.remaining_count = () => ${tight.n}; g.update_hud(); })()`);
+  await sleep(600);
+  fs.writeFileSync(path.join(out, `${fmt}_${lang}_fit_tight.png`), await cdp.screenshot('png'));
+  await cdp.eval(`(() => { const g = window.__shikaku.SceneTree.current_scene; delete g.tray.remaining_count; g.update_hud(); })()`);
+}
 await new Promise((r) => srv.listen(8791, '127.0.0.1', r));
 const cdp = await launch({ port: 9231 });
 await cdp.init_page();
@@ -95,6 +214,8 @@ try {
       await cdp.waitFor('window.__shikaku && window.__shikaku.SceneTree.current_scene', 120000);
       await sleep(800);
       if (mode === 'shop') { await shop_shots(cdp, fmt, lang); continue; }
+      if (mode === 'hearts') { await hearts_shots(cdp, fmt, lang); continue; }
+      if (mode === 'hearts_fit') { await hearts_fit(cdp, fmt, lang); continue; }
       // Свежий запуск открывает обучение (Game): для окна настроек — переход в меню, для паузы — пауза в игре.
       const scene_path = mode === 'pause' ? 'res://scenes/game/game.tscn' : 'res://scenes/menu/menu.tscn';
       await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});
@@ -113,3 +234,4 @@ try {
     }
   }
 } finally { cdp.close(); srv.close(); }
+if (mode === 'hearts_fit') console.log(`FIT ВСЕГО ok ${fit_ok}, bad ${fit_bad}`);

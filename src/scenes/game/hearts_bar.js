@@ -7,9 +7,13 @@
 // «Меньше движения»: трещина сразу, без раздувания/искр/роста/биения/подскоков (звуки те же).
 // Искры — через первый узел группы 'juice' с методом burst (Juice, scenes/game/juice.js; без импорта — как
 // Block._effect_tween, чтобы полоса не тянула за собой частицы).
-import { Control, MOUSE_FILTER_IGNORE } from '../../gd/control.js';
+// Сессия 51 (порт): купленные сердца — мелкое «+N» справа сверху от последнего сердца (подпись stock_label, show_stock).
+// Купленное сгорает раньше бесплатных (Game.lose_heart): «+5» чуть раздувается, в миг «пуфа» (тот же сигнал puffed с
+// номером −1, те же искры и звук) становится «+4»; последнее купленное тает, как сердце. Покупка — «+N» вырастает.
+// Пока купленные есть, последнее бесплатное не бьётся (оно не последнее). «Меньше движения» — без роста и раздувания.
+import { Control, Label, MOUSE_FILTER_IGNORE } from '../../gd/control.js';
 import { SceneTree } from '../../gd/node.js';
-import { preload } from '../../gd/resources.js';
+import { preload, FONTS } from '../../gd/resources.js';
 import { register_script } from '../../gd/scene.js';
 import { Vector2, Vector3, Rect2, clampf, lerpf, fposmod } from '../../gd/math.js';
 import { Signal } from '../../core/signal.js';
@@ -56,6 +60,21 @@ const SHAPE = [
 ].map(([x, y]) => V(x, y));
 // Juice.SPARKS (scenes/game/juice.gd).
 const JUICE_SPARKS = 'sparks';
+// «+N» купленных (сессия 51): кегль и обводка при сердце HEART (меньше сердце — меньше и они), цвет — как число на
+// значке подсказки; левый край заходит на последнее сердце на STOCK_IN его стороны, середина по высоте — на STOCK_UP
+// ниже его верха (справа сверху, как степень); раздувание перед «пуфом» — ×STOCK_SWELL.
+const STOCK_FONT = 26;
+const STOCK_OUTLINE_W = 7;
+const STOCK_COLOR = new Color(1.0, 1.0, 1.0);
+const STOCK_OUTLINE = new Color(0.639, 0.086, 0.227);
+const STOCK_IN = 0.16;
+const STOCK_UP = 0.06;
+const STOCK_SWELL = 1.3;
+// Сессия 52: справа «+N» не дальше stock_room (Game: до кнопки подсказки, в портрете — до плашки «Осталось блоков»).
+// Не влезло — левее, но заходит на сердце не больше STOCK_IN_MAX его стороны; и так не влезло — мельче, до
+// STOCK_FONT_MIN_K от своего кегля.
+const STOCK_IN_MAX = 0.45;
+const STOCK_FONT_MIN_K = 0.7;
 
 let _tex = null, _tex_empty = null;
 
@@ -66,6 +85,9 @@ export class HeartsBar extends Control {
   static CRACK_W = CRACK_W; static CRACK_MIN_W = CRACK_MIN_W; static CRACK_LIGHT = CRACK_LIGHT; static CRACK_LIT = CRACK_LIT;
   static SPARK_LIGHT = SPARK_LIGHT; static BEAT_AT = BEAT_AT; static BEAT_POWER = BEAT_POWER; static BEAT_LEN = BEAT_LEN;
   static GREET = GREET; static GREET_LEN = GREET_LEN; static GREET_STEP = GREET_STEP; static SHAPE = SHAPE;
+  static STOCK_FONT = STOCK_FONT; static STOCK_IN = STOCK_IN; static STOCK_UP = STOCK_UP; static STOCK_SWELL = STOCK_SWELL;
+  static STOCK_COLOR = STOCK_COLOR; static STOCK_OUTLINE = STOCK_OUTLINE;
+  static STOCK_IN_MAX = STOCK_IN_MAX; static STOCK_FONT_MIN_K = STOCK_FONT_MIN_K;
   static get TEX() { return _tex || (_tex = preload('res://assets/icons/heart.png')); }
   static get TEX_EMPTY() { return _tex_empty || (_tex_empty = preload('res://assets/icons/heart_empty.png')); }
 
@@ -84,18 +106,51 @@ export class HeartsBar extends Control {
     this._pop_from = 0.0;
     this._beat_from = -1.0;
     this._greet_from = -1.0;
+    this.stock = 0;              // купленных сердец (сессия 51): «+N», 0 — подписи нет
+    this.stock_puffs = 0;        // сколько купленных догорело («пуф»)
+    this.stock_label = null;     // подпись «+N» (Label, создаётся в _ready)
+    this._stock_old = 0;         // что видно до «пуфа» купленного
+    this._stock_burn_from = -1.0;
+    this._stock_puffed = false;
+    this._stock_pop_from = -1.0;
+    this._stock_room = 0.0;      // правый край «+N» не дальше, px от левого края полосы (0 — без предела)
   }
 
   // Ряд не шире row_max px (0 — вся ширина полосы).
   get row_max() { return this._row_max; }
-  set row_max(v) { this._row_max = v; this.queue_redraw(); }
+  set row_max(v) { this._row_max = v; this._layout_stock(); this.queue_redraw(); }
+
+  // Сессия 52: место «+N» справа — правый край подписи не дальше stock_room px от левого края полосы (0 — без предела).
+  get stock_room() { return this._stock_room; }
+  set stock_room(v) {
+    v = Math.max(0.0, Number(v) || 0.0);
+    if (v === this._stock_room) return;
+    this._stock_room = v;
+    this._layout_stock();
+  }
 
   _ready() {
     this.mouse_filter = MOUSE_FILTER_IGNORE;
     this.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS; // PNG 128 px -> сердце 28–60 px
-    this.resized.connect(() => this.queue_redraw(), this);
+    this.resized.connect(() => { this._layout_stock(); this.queue_redraw(); }, this);
     GameState.settings_changed.connect(() => this._on_settings_changed(), this);
+    this._make_stock_label();
     this.set_process(false);
+  }
+
+  _make_stock_label() {
+    if (this.stock_label) return this.stock_label;
+    const l = (this.stock_label = new Label());
+    l.name = 'Stock';
+    l.auto_translate = false; // «+5» — без перевода
+    l.mouse_filter = MOUSE_FILTER_IGNORE;
+    l.visible = false;
+    l.add_theme_font_override('font', FONTS.black);
+    l.add_theme_color_override('font_color', STOCK_COLOR);
+    l.add_theme_color_override('font_outline_color', STOCK_OUTLINE);
+    l.add_theme_color_override('font_shadow_color', new Color(0, 0, 0, 0));
+    this.add_child(l);
+    return l;
   }
 
   // «Меньше движения» включили или выключили посреди уровня: биение — сразу по-новому.
@@ -123,7 +178,99 @@ export class HeartsBar extends Control {
     this.max_hearts = n_max;
     this._update_beat();
     this.set_process(this._moving());
+    this._sync_stock();
     this.queue_redraw();
+  }
+
+  // Game.update_hud (сессия 51): купленных сердец n. Меньше — купленное сгорает (как сердце: ждёт heart_burn_delay,
+  // раздувается heart_crack_time, «пуф» — новое число или тает); больше (покупка) — «+N» вырастает. Без сердец уровня
+  // (max 0) подписи нет.
+  show_stock(n) {
+    n = Math.max(0, n | 0);
+    if (n === this.stock) return;
+    if (n < this.stock) {
+      if (this._stock_burn_from < 0.0) this._stock_old = this.stock;
+      this._stock_burn_from = this._t + HeartsBar.cfg().heart_burn_delay;
+      this._stock_puffed = false;
+      this._stock_pop_from = -1.0;
+    } else {
+      this._stock_burn_from = -1.0;
+      this._stock_pop_from = this._t;
+    }
+    this.stock = n;
+    this._update_beat();
+    this.set_process(this._moving());
+    this._sync_stock();
+  }
+
+  is_stock_burning() { return this._stock_burn_from >= 0.0; }
+
+  // Подпись сейчас: x — число на ней (0 — не видна), y — масштаб, z — непрозрачность.
+  stock_state() {
+    const c = HeartsBar.cfg();
+    const calm = GameState.reduce_motion;
+    if (this.max_hearts <= 0) return new Vector3(0, 1.0, 1.0);
+    if (this._stock_burn_from >= 0.0) {
+      const p = this._t - this._stock_burn_from;
+      if (p < 0.0) return new Vector3(this._stock_old, 1.0, 1.0);
+      if (p < c.heart_crack_time) {
+        return new Vector3(this._stock_old, calm ? 1.0 : lerpf(1.0, STOCK_SWELL, p / c.heart_crack_time), 1.0);
+      }
+      const q = c.heart_puff_time <= 0.0 ? 1.0 : clampf((p - c.heart_crack_time) / c.heart_puff_time, 0.0, 1.0);
+      if (this.stock > 0) return new Vector3(this.stock, calm ? 1.0 : lerpf(STOCK_SWELL, 1.0, 1.0 - (1.0 - q) * (1.0 - q)), 1.0);
+      // Последнее купленное тает, как сердце.
+      return new Vector3(calm ? 0 : this._stock_old, calm ? 1.0 : lerpf(STOCK_SWELL, STOCK_SWELL * c.heart_puff_scale, q), 1.0 - q);
+    }
+    if (this.stock <= 0) return new Vector3(0, 1.0, 1.0);
+    if (this._stock_pop_from >= 0.0) {
+      const q = c.heart_pop_time <= 0.0 ? 1.0 : clampf((this._t - this._stock_pop_from) / c.heart_pop_time, 0.0, 1.0);
+      return calm ? new Vector3(this.stock, 1.0, q) : new Vector3(this.stock, HeartsBar.back_out(q), 1.0);
+    }
+    return new Vector3(this.stock, 1.0, 1.0);
+  }
+
+  // Подпись — по stock_state: текст, место (справа сверху от последнего сердца), масштаб, прозрачность.
+  _sync_stock() {
+    const l = this.stock_label;
+    if (l == null) return;
+    const st = this.stock_state();
+    const shown = st.x > 0 && st.z > 0.0 && this.heart_size() > 0.0;
+    l.visible = shown;
+    if (!shown) return;
+    const text = `+${st.x}`;
+    if (l.text !== text) { l.text = text; this._layout_stock(); }
+    l.scale = new Vector2(st.y, st.y);
+    l.modulate = new Color(1.0, 1.0, 1.0, st.z);
+  }
+
+  // Кегль и место «+N» по размеру сердца; рост и раздувание — от середины подписи. Сессия 52: справа — не дальше
+  // stock_room (левее до STOCK_IN_MAX, потом мельче до STOCK_FONT_MIN_K).
+  _layout_stock() {
+    const l = this.stock_label;
+    const s = this.heart_size();
+    if (l == null || s <= 0.0) return;
+    const k = s / HEART;
+    const fs0 = Math.max(12, Math.round(STOCK_FONT * k));
+    const fs_min = Math.max(12, Math.floor(fs0 * STOCK_FONT_MIN_K));
+    l.add_theme_constant_override('outline_size', Math.max(2, Math.round(STOCK_OUTLINE_W * k)));
+    const hr = this.heart_rect(this.max_hearts - 1);
+    const room = this._stock_room > 0.0 ? this._stock_room : Infinity;
+    const x_min = hr.end.x - STOCK_IN_MAX * s;
+    let x = 0.0;
+    for (let fs = fs0; ; fs--) {
+      l.add_theme_font_size_override('font_size', fs);
+      l.size = new Vector2(0, 0); // по тексту (минимальный размер)
+      x = Math.min(hr.end.x - STOCK_IN * s, room - l.size.x);
+      if (x >= x_min || fs <= fs_min) break;
+    }
+    l.position = new Vector2(Math.max(x, x_min), hr.position.y + STOCK_UP * s - l.size.y * 0.5);
+    l.pivot_offset = l.size.mul(0.5);
+  }
+
+  // Середина «+N» в координатах экрана (искры «пуфа»).
+  stock_center() {
+    const l = this.stock_label;
+    return l == null ? new Vector2(0, 0) : l.get_global_rect().get_center();
   }
 
   // Game.revive: сердце left − 1 только что вернулось — вырастает.
@@ -187,10 +334,20 @@ export class HeartsBar extends Control {
       }
       if (p >= c.heart_crack_time + c.heart_puff_time) this._burns.delete(k);
     }
+    if (this._stock_burn_from >= 0.0) {
+      const p = this._t - this._stock_burn_from;
+      if (p >= c.heart_crack_time && !this._stock_puffed) {
+        this._stock_puffed = true;
+        this._puff_stock();
+      }
+      if (p >= c.heart_crack_time + c.heart_puff_time) this._stock_burn_from = -1.0;
+    }
+    if (this._stock_pop_from >= 0.0 && this._t - this._stock_pop_from >= c.heart_pop_time) this._stock_pop_from = -1.0;
     if (this._pop_k >= 0 && this._t - this._pop_from >= c.heart_pop_time) this._pop_k = -1;
     if (this._greet_from >= 0.0 && this._t - this._greet_from >= HeartsBar.greet_time(this.left)) this._greet_from = -1.0;
     this._update_beat();
     this.set_process(this._moving());
+    this._sync_stock();
     this.queue_redraw();
   }
 
@@ -211,13 +368,25 @@ export class HeartsBar extends Control {
     this.puffed.emit(k);
   }
 
-  // Последнее из нескольких бьётся, когда ничего не горит; начало — сигнал last_heart (раз).
+  // «Пуф» купленного сердца (сессия 51): искры у «+N», счётчик и тот же сигнал puffed с номером −1 (звук — Game).
+  _puff_stock() {
+    this.stock_puffs += 1;
+    const juice = HeartsBar._juice_of(this);
+    if (juice != null && typeof juice.burst === 'function' && !GameState.reduce_motion && HeartsBar.cfg().heart_puff_sparks > 0) {
+      juice.burst(JUICE_SPARKS, this.stock_center(), COLOR.lightened(SPARK_LIGHT), HeartsBar.cfg().heart_puff_sparks);
+    }
+    this.puffed.emit(-1);
+  }
+
+  // Последнее из нескольких бьётся, когда ничего не горит; начало — сигнал last_heart (раз). Сессия 51: пока есть
+  // купленные (или купленное догорает), бесплатное не последнее — не бьётся.
   _update_beat() {
-    const want = this.left === 1 && this.max_hearts > 1 && this._burns.size === 0;
+    const spare = this.stock > 0 || this._stock_burn_from >= 0.0;
+    const want = this.left === 1 && this.max_hearts > 1 && this._burns.size === 0 && !spare;
     if (want && this._beat_from < 0.0) {
       this._beat_from = this._t;
       this.last_heart.emit();
-    } else if (!want && !(this.left === 1 && this.max_hearts > 1 && this._beat_from >= 0.0)) {
+    } else if (!want && (spare || !(this.left === 1 && this.max_hearts > 1 && this._beat_from >= 0.0))) {
       this._beat_from = -1.0;
     }
   }
@@ -225,6 +394,7 @@ export class HeartsBar extends Control {
   // Нужны кадры: горит, растёт или бьётся.
   _moving() {
     if (this._burns.size > 0 || this._pop_k >= 0 || this._greet_from >= 0.0) return true;
+    if (this._stock_burn_from >= 0.0 || this._stock_pop_from >= 0.0) return true;
     return this._beat_from >= 0.0 && !GameState.reduce_motion && HeartsBar.cfg().heart_beat > 0.0;
   }
 

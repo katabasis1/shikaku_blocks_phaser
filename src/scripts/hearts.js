@@ -13,7 +13,9 @@ export class Hearts {
   }
   reset(n_max) { this.max_hearts = Math.max(n_max, 0); this.left = this.max_hearts; this.mistakes = 0; this.revives = 0; this.free_used = false; }
   is_limited() { return this.max_hearts > 0; }
-  lose() { this.mistakes += 1; if (this.max_hearts > 0 && this.left > 0) this.left -= 1; }
+  // Ошибка. from_stock (сессия 51, порт; в Godot нет) — сгорело купленное сердце (запас Game/GameState): ошибка
+  // считается (звёзды), бесплатные сердца целы.
+  lose(from_stock = false) { this.mistakes += 1; if (!from_stock && this.max_hearts > 0 && this.left > 0) this.left -= 1; }
   is_out() { return this.max_hearts > 0 && this.left <= 0; }
   can_revive(revive_max) { return this.is_out() && this.revives < revive_max; }
   can_continue_free(allow) { return allow && !this.free_used; }

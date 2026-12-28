@@ -1,0 +1,307 @@
+// Сессия 53: купленные сердца (сессии 51–52) в настоящей сцене game.tscn. Купленные — запас сверх трёх бесплатных:
+// мелкое «+N» справа сверху от последнего сердца, ошибка сжигает сперва купленное («+5» -> «+4», «пуф», звук, искры),
+// бесплатные целы; запас кончился — горят бесплатные. Ошибки — настоящие тупиковые ходы (drag.dropped), покупка — в окне
+// магазина на уровне (щелчок по цене, ответ Яндекса). Ещё: звёзды — по ошибкам; Метрика heart_lost 'stock'; пока купленные
+// есть, последнее бесплатное не бьётся; без купленных подписи нет; уровень без сердец запас не тратит; «Сердца
+// закончились» и вернулся с запасом — продолжить за купленное; «+N» влезает в место (Game.heart_stock_room: до подсказки,
+// в портрете до плашки «Осталось блоков») в портрете и альбоме, длинный текст плашки — левее, потом мельче;
+// «Меньше движения» — без роста и раздувания.
+import '../src/res_index.js';
+import '../src/scripts_index.js';
+import { load } from '../src/gd/resources.js';
+import { SceneTree } from '../src/gd/node.js';
+import { Window } from '../src/gd/scene.js';
+import { ThemeDB } from '../src/gd/control.js';
+import { Vector2 } from '../src/gd/math.js';
+import { InputEventMouseButton, MOUSE_BUTTON_LEFT, Viewport } from '../src/gd/input.js';
+import { Time } from '../src/core/env.js';
+import { GameState } from '../src/autoload/game_state.js';
+import { Audio } from '../src/autoload/audio.js';
+import { YSDK } from '../src/autoload/ysdk.js';
+import { Analytics } from '../src/autoload/analytics.js';
+import { Shop } from '../src/autoload/shop.js';
+import { Transition } from '../src/autoload/transition.js';
+import { Game } from '../src/scenes/game/game.js';
+import { HeartsBar } from '../src/scenes/game/hearts_bar.js';
+import { HeartsPanel } from '../src/scenes/ui/hearts_panel.js';
+
+let ok = 0, bad = 0;
+const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return !!c; };
+const root = new Window(); SceneTree.root = root; root._inside = true;
+ThemeDB.project = load('res://theme/main_theme.tres');
+let clock = 1e6;
+Time.get_ticks_usec = () => Math.floor(clock);
+Time.get_ticks_msec = () => Math.floor(clock / 1000);
+const DT = 1 / 60;
+const tick = (dt = DT) => { clock += dt * 1e6; SceneTree.frame(dt); };
+const run = (sec) => { const n = Math.ceil(sec / DT); for (let i = 0; i < n; i++) tick(); };
+GameState.init();
+GameState.reset_progress();
+GameState.reduce_motion = false;
+GameState.learn(0x7fffffff);
+const sounds = [];
+Audio.play = (s) => { sounds.push(s); };
+Audio.play_pitched = () => {};
+Transition.change_scene = () => {};
+
+const calls = [];
+const br = new Proxy({ calls, poll: () => '[]' }, {
+  get(o, k) { if (k in o) return o[k]; if (typeof k !== 'string') return undefined; return (...a) => { calls.push([k, ...a]); }; },
+});
+const CATALOG = [
+  { id: 'no_ads', title: 'Без рекламы', price: '99 RUB', value: '99', currency: 'RUB' },
+  { id: 'hints_10', title: '10 подсказок', price: '49 RUB', value: '49', currency: 'RUB' },
+  { id: 'hearts_5', title: '5 сердец', price: '30 RUB', value: '30', currency: 'RUB' },
+];
+const center = (c) => { const r = c.get_global_rect(); return new Vector2(r.position.x + r.size.x / 2, r.position.y + r.size.y / 2); };
+const click = (c) => {
+  const p = center(c);
+  for (const down of [true, false]) {
+    const e = new InputEventMouseButton(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down;
+    e.position = p.clone(); e.global_position = p.clone(); Viewport.push_input(e);
+    tick();
+  }
+  run(3 * DT);
+};
+
+Shop._bridge = null; Shop.ready = false; Shop.error = ''; Shop.catalog = new Map(); Shop.pending = '';
+YSDK._bridge = br; YSDK.is_available = true; YSDK._free_hints = 1;
+Shop.attach(br);
+Shop.on_catalog(CATALOG);
+root.size = new Vector2(720, 1280);
+const game = load('res://scenes/game/game.tscn').instantiate();
+root.add_child(game);
+run(3 * DT);
+check(game instanceof Game, 'корень game.tscn — Game');
+let lvl = 12;
+for (; lvl < 60; lvl++) {
+  GameState.clear_attempt(`l:${lvl}`);
+  game.start_level(lvl); tick();
+  if (game.level_data.pieces.length >= 6 && game.hearts.is_limited() && game.hearts.max_hearts === 3) break;
+}
+run(0.5);
+if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
+run(0.5);
+const hb = game.hearts_bar, label = hb.stock_label, panel = game.shop_panel;
+const MAX = game.hearts.max_hearts;
+check(game.level === lvl && MAX === 3 && !game.landscape, `уровень L${lvl}: ${game.level_data.pieces.length} блоков, сердец ${MAX}, портрет`);
+
+// Ход в тупик (как game.test.mjs): блок из гнезда — на место, после которого поле не заполнить.
+const drop = (slot, r) => {
+  const b = game.tray.blocks[slot];
+  if (b.cells.x !== r.w || b.cells.y !== r.h) b.rotate_cells();
+  game.drag.dropped.emit(b, slot, r);
+};
+function find_dead_end() {
+  const board = game.board;
+  for (let i = 0; i < game.tray.blocks.length; i++) {
+    const b = game.tray.blocks[i];
+    if (b == null) continue;
+    const dl = [b.cells];
+    if (b.cells.x !== b.cells.y) dl.push({ x: b.cells.y, y: b.cells.x });
+    for (const d of dl) for (let y = 0; y + d.y <= board.rows; y++) for (let x = 0; x + d.x <= board.cols; x++) {
+      const r = { x, y, w: d.x, h: d.y };
+      if (board.check_rect(r) && game.leads_to_dead_end(r, d)) return [i, r];
+    }
+  }
+  return null;
+}
+const ANIM = HeartsBar.cfg().heart_burn_delay + HeartsBar.cfg().heart_crack_time + HeartsBar.cfg().heart_puff_time + 0.3;
+// Ошибка настоящим ходом; anim — дождаться «пуфа»; flush — блок сразу в гнездо.
+function mistake(anim = true) {
+  const mv = find_dead_end();
+  if (!check(mv != null, 'нашёлся тупиковый ход')) return false;
+  drop(mv[0], mv[1]);
+  if (anim) run(ANIM);
+  game.flush_mistake();
+  tick();
+  return true;
+}
+const lost_param = () => { const e = Analytics.last('heart_lost'); return e ? Object.values(e.params.heart_lost)[0] : undefined; };
+const shown = () => label.visible && label.modulate.a > 0.0;
+// «+N» — внутри места: правый край не правее stock_room (px от левого края полосы), на сердце не больше STOCK_IN_MAX.
+function fits(tag) {
+  const s = hb.heart_size(), hr = hb.heart_rect(hb.max_hearts - 1);
+  const right = label.position.x + label.size.x, room = hb.stock_room;
+  const into = (hr.end.x - label.position.x) / s;
+  const cy = label.position.y + label.size.y * 0.5;
+  return check(room > 0 && right <= room + 0.5 && into <= HeartsBar.STOCK_IN_MAX + 1e-6 && into >= HeartsBar.STOCK_IN - 1e-6
+    && cy < hr.get_center().y && cy >= hr.position.y - 1,
+  `${tag}: «${label.text}» x ${label.position.x.toFixed(1)}…${right.toFixed(1)} при месте ${room.toFixed(1)}, на сердце ${(into * 100).toFixed(0)}%, середина y ${cy.toFixed(1)} (сердце ${hr.position.y.toFixed(1)}…${hr.end.y.toFixed(1)})`);
+}
+
+// ---------- 1. Купленных нет — подписи нет ----------
+check(GameState.stock_left('revives') === 0 && !label.visible && game.hearts.left === MAX, 'купленных нет: «+N» не видно, сердец 3');
+
+// ---------- 2. Купил 5 сердец в окне магазина на уровне — «+5» сразу ----------
+click(game.shop_button);
+check(panel.visible && game.paused, 'окно магазина открыто');
+click(panel.rows.get('hearts_5').price);
+check(Shop.pending === 'hearts_5', 'кнопка цены — покупка hearts_5');
+Shop.on_purchase({ id: 'hearts_5', ok: true, token: 'hs1' });
+tick();
+check(GameState.stock_left('revives') === 5 && label.visible && label.text === '+5' && hb.stock === 5,
+  `куплено — «+5» появилось сразу (${label.visible ? label.text : 'не видно'}), запас ${GameState.stock_left('revives')}`);
+check(label.scale.x < 1.0, `«+5» вырастает (масштаб ${label.scale.x.toFixed(2)})`);
+run(1.0);
+check(Math.abs(label.scale.x - 1.0) < 1e-6 && label.modulate.a === 1.0, 'выросло до ×1');
+click(panel.done_button);
+check(!panel.visible && !game.paused, '«ГОТОВО» — окно закрыто');
+check(game.hearts.left === MAX && hb.left === MAX && hb.max_hearts === MAX, 'бесплатных по-прежнему 3 из 3');
+check(label.get_parent() === hb && label.mouse_filter === 2 && label.auto_translate === false, 'подпись — в полосе сердец, мышь не ловит, без перевода');
+fits('портрет, «+5»');
+
+// ---------- 3. Ошибка — сгорает купленное, бесплатные целы ----------
+sounds.length = 0; Analytics.journal.length = 0;
+{
+  const mv = find_dead_end();
+  drop(mv[0], mv[1]);
+  check(game.hearts.mistakes === 1 && game.hearts.left === MAX && GameState.stock_left('revives') === 4,
+    `ошибка: ошибок 1, бесплатных ${game.hearts.left}/${MAX}, запас ${GameState.stock_left('revives')} (ждали 4)`);
+  check(lost_param() === 'stock' && Analytics.count('heart_lost') === 1 && Analytics.count('hearts_out') === 0, `Метрика: heart_lost ${lost_param()}`);
+  check(label.text === '+5' && hb.is_stock_burning() && hb._burns.size === 0, 'сразу после ошибки ещё «+5», горит купленное, не сердце');
+  run(HeartsBar.cfg().heart_burn_delay + HeartsBar.cfg().heart_crack_time * 0.6);
+  check(label.text === '+5' && label.scale.x > 1.05, `перед «пуфом» «+5» раздувается (×${label.scale.x.toFixed(2)})`);
+  run(HeartsBar.cfg().heart_crack_time * 0.5);
+  check(label.text === '+4' && hb.stock_puffs === 1 && sounds.filter((s) => s === Audio.PUFF).length === 1,
+    `«пуф»: «+4», звук PUFF один раз (${label.text}, пуфов ${hb.stock_puffs})`);
+  run(1.0);
+  check(!hb.is_stock_burning() && Math.abs(label.scale.x - 1.0) < 1e-6 && label.text === '+4' && hb.left === MAX,
+    'догорело: «+4» ×1, сердец на полосе 3');
+  game.flush_mistake(); tick();
+}
+check(game.hearts.stars(0) === 2, `звёзды по ошибкам: 1 ошибка — ${game.hearts.stars(0)} (ждали 2)`);
+
+// ---------- 4. Запас догорает до конца — потом горят бесплатные ----------
+for (let k = 0; k < 4; k++) mistake();
+check(GameState.stock_left('revives') === 0 && game.hearts.left === MAX && game.hearts.mistakes === 5 && hb.stock_puffs === 5,
+  `ещё 4 ошибки — запас 0, бесплатных ${game.hearts.left}, ошибок ${game.hearts.mistakes}, пуфов ${hb.stock_puffs}`);
+check(!label.visible && hb.stock === 0, 'последнее купленное растаяло — «+N» нет');
+Analytics.journal.length = 0;
+mistake();
+check(game.hearts.left === MAX - 1 && GameState.stock_left('revives') === 0 && lost_param() === MAX - 1,
+  `запас кончился — сгорело бесплатное: ${game.hearts.left}/${MAX}, heart_lost ${lost_param()}`);
+check(game.hearts.stars(0) === 1, 'звёзды: 6 ошибок — 1');
+
+// ---------- 5. Последнее бесплатное бьётся, но не пока есть купленные ----------
+sounds.length = 0;
+mistake();
+check(game.hearts.left === 1 && hb._beat_from >= 0.0 && sounds.includes(Audio.HEARTBEAT), 'осталось одно — бьётся, звук удара');
+click(game.shop_button);
+click(panel.rows.get('hearts_5').price);
+Shop.on_purchase({ id: 'hearts_5', ok: true, token: 'hs2' });
+run(1.0);
+click(panel.done_button);
+check(label.visible && label.text === '+5' && hb._beat_from < 0.0, `купил при одном сердце — «+5», последнее не бьётся (${hb._beat_from})`);
+fits('портрет, «+5» при одном сердце');
+sounds.length = 0;
+mistake();
+check(game.hearts.left === 1 && GameState.stock_left('revives') === 4 && label.text === '+4' && hb._beat_from < 0.0 && !sounds.includes(Audio.HEARTBEAT),
+  `ошибка при одном сердце и запасе — сгорело купленное (+4), сердце не бьётся`);
+for (let k = 0; k < 4; k++) mistake();
+check(GameState.stock_left('revives') === 0 && game.hearts.left === 1 && !label.visible && hb._beat_from >= 0.0 && sounds.includes(Audio.HEARTBEAT),
+  'запас кончился — последнее бесплатное снова бьётся');
+
+// ---------- 6. Последнее бесплатное — «Сердца закончились»; запаса нет — купленное не предлагают ----------
+game.hints.give(); run(1.0); // блок на поле — уйдёшь и вернёшься, попытка та же (сессия 49)
+check(game.placed_rects().length >= 1, 'подсказка поставила блок');
+mistake();
+run(0.5);
+check(game.hearts.is_out() && game.hearts_panel.visible && game.hearts_panel.offer !== HeartsPanel.Offer.STOCK,
+  `сердца кончились — окно, предложение не «из запаса» (${game.hearts_panel.offer})`);
+
+// ---------- 7. Ушёл, купил в меню, вернулся — продолжить за купленное ----------
+game.hearts_panel.close(); tick();
+GameState.add_stock('revives', 5, 'hs-menu');
+game.start_level(lvl); run(0.5);
+check(game.hearts.is_out() && game.hearts_panel.visible && game.hearts_panel.offer === HeartsPanel.Offer.STOCK && label.text === '+5',
+  `вернулся с запасом — окно предлагает купленное (${game.hearts_panel.offer}), «+5»`);
+game.hearts_panel.continue_pressed.emit(); run(1.0);
+check(!game.hearts_panel.visible && game.hearts.left === 1 && GameState.stock_left('revives') === 4 && label.text === '+4' && game.can_play(),
+  `продолжил: сердце 1, запас ${GameState.stock_left('revives')}, «${label.text}»`);
+mistake();
+check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.text === '+3', 'и дальше сперва горит купленное');
+
+// ---------- 8. Место «+N»: длинный текст плашки — левее, потом мельче; альбом — до подсказки ----------
+{
+  const fs_of = () => label.get_theme_font_size('font_size');
+  const k = hb.heart_size() / HeartsBar.HEART, fs0 = Math.max(12, Math.round(HeartsBar.STOCK_FONT * k));
+  GameState.add_stock('revives', 7, 'hs-10'); game.update_hud(); run(1.0); // 3 + 7 = 10
+  check(label.text === '+10', `запас 10 — «${label.text}»`);
+  fits('портрет, «+10»');
+  const room0 = hb.stock_room, x0 = label.position.x;
+  const pill_left = () => game.remaining_label.get_global_rect().position.x + game.remaining_label.pill_rect().position.x;
+  const bar_left = hb.get_global_rect().position.x;
+  check(Math.abs(room0 - (Math.min(pill_left(), game.hint_button.get_global_rect().position.x) - bar_left - Game.HEART_STOCK_GAP)) < 1.0,
+    `место — до плашки «Осталось блоков» минус ${Game.HEART_STOCK_GAP}: ${room0.toFixed(1)}`);
+  // Длинная подпись плашки (как es/pt с двузначным числом и длиннее) — плашка шире, «+N» левее.
+  const real = game.tray.remaining_count;
+  const txt = game.remaining_label.text;
+  game.remaining_label.text = txt + ' ' + 'W'.repeat(6); game.update_heart_stock(); tick();
+  const room1 = hb.stock_room;
+  check(room1 < room0 && label.position.x <= x0, `плашка шире — места меньше (${room0.toFixed(1)} -> ${room1.toFixed(1)}), «+N» не правее`);
+  fits('портрет, плашка шире');
+  // Шире, пока «+N» не станет мельче (сдвиг до STOCK_IN_MAX уже исчерпан), — и всё равно влезает.
+  let w = 6;
+  while (fs_of() >= fs0 && w < 30) { w += 1; game.remaining_label.text = txt + ' ' + 'W'.repeat(w); game.update_heart_stock(); tick(); }
+  fits(`портрет, плашка ещё шире (+${w} W)`);
+  const shrunk = fs_of();
+  check(shrunk < fs0 && shrunk >= Math.floor(fs0 * HeartsBar.STOCK_FONT_MIN_K),
+    `левее некуда — мельче: кегль ${shrunk} из ${fs0} (не меньше ${Math.floor(fs0 * HeartsBar.STOCK_FONT_MIN_K)})`);
+  game.remaining_label.text = 'W'.repeat(40); game.update_heart_stock(); tick();
+  check(fs_of() === Math.max(12, Math.floor(fs0 * HeartsBar.STOCK_FONT_MIN_K))
+    && Math.abs((hb.heart_rect(hb.max_hearts - 1).end.x - label.position.x) / hb.heart_size() - HeartsBar.STOCK_IN_MAX) < 1e-6,
+  `совсем нет места — не мельче ${Math.floor(fs0 * HeartsBar.STOCK_FONT_MIN_K)} и не дальше ${HeartsBar.STOCK_IN_MAX} на сердце (кегль ${fs_of()})`);
+  game.update_hud(); tick();
+  check(game.remaining_label.text === txt && fs_of() === fs0 && Math.abs(label.position.x - x0) < 0.5, 'плашка как была — «+N» на прежнем месте, кегль свой');
+  void real;
+  // Альбом: место — до кнопки подсказки, плашка в другом ряду.
+  game.apply_layout(new Vector2(1920, 1080)); run(0.5);
+  check(game.landscape, 'альбом');
+  const bar_left2 = hb.get_global_rect().position.x;
+  check(Math.abs(hb.stock_room - (game.hint_button.get_global_rect().position.x - bar_left2 - Game.HEART_STOCK_GAP)) < 1.0,
+    `альбом: место — до подсказки минус ${Game.HEART_STOCK_GAP}: ${hb.stock_room.toFixed(1)}`);
+  fits('альбом, «+10»');
+  GameState.add_stock('revives', 90, 'hs-100'); game.update_hud(); run(1.0);
+  check(label.text === '+100', `«${label.text}»`);
+  fits('альбом, «+100»');
+  game.apply_layout(root.size); run(0.5);
+  check(!game.landscape, 'снова портрет');
+  fits('портрет, «+100»');
+}
+
+// ---------- 9. «Меньше движения»: без роста и раздувания ----------
+{
+  GameState.reduce_motion = true;
+  const n = GameState.stock_left('revives');
+  mistake(false);
+  let max_scale = 0;
+  for (let i = 0; i < Math.ceil(ANIM / DT); i++) { tick(); max_scale = Math.max(max_scale, label.scale.x); }
+  check(GameState.stock_left('revives') === n - 1 && label.text === `+${n - 1}` && max_scale === 1.0, `«Меньше движения»: «+${n - 1}», масштаб не больше 1 (${max_scale})`);
+  GameState.add_stock('revives', 5, 'hs-calm');
+  game.update_hud(); tick();
+  check(label.scale.x === 1.0 && label.modulate.a < 1.0, `покупка без роста — проявляется (масштаб ${label.scale.x}, α ${label.modulate.a.toFixed(2)})`);
+  run(1.0);
+  check(label.modulate.a === 1.0, 'проявилось');
+  GameState.reduce_motion = false;
+}
+
+// ---------- 10. Уровень без сердец: подписи нет, запас не тратится ----------
+{
+  const n = GameState.stock_left('revives');
+  let l0 = 1;
+  for (; l0 < 12; l0++) { GameState.clear_attempt(`l:${l0}`); game.start_level(l0); tick(); if (!game.hearts.is_limited()) break; }
+  run(0.5);
+  if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
+  check(!game.hearts.is_limited() && !label.visible, `L${l0} без сердец: «+N» нет`);
+  const mv = find_dead_end();
+  if (mv) {
+    drop(mv[0], mv[1]); run(ANIM); game.flush_mistake();
+    check(GameState.stock_left('revives') === n && !label.visible, `ошибка на уровне без сердец — запас цел (${GameState.stock_left('revives')}/${n})`);
+  } else check(true, 'тупикового хода нет');
+  game.start_level(lvl); run(0.5);
+  check(game.hearts.is_limited() && label.visible && label.text === `+${n}`, `снова L${lvl}: «+${n}»`);
+}
+
+console.log(`hearts_stock: ok ${ok}, bad ${bad}`);
+if (bad) process.exit(1);

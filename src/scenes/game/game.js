@@ -62,6 +62,8 @@ const WIN_SHOW_AT = 1.15;
 const MISTAKE_WARN = 0.45;
 // Неверный блок возвращается в гнездо через столько секунд после хода — после трещины.
 const MISTAKE_RETURN = 0.9;
+// «+N» купленных сердец (сессия 52) не ближе стольких px к кнопке подсказки и плашке «Осталось блоков».
+const HEART_STOCK_GAP = 4.0;
 
 // Прямоугольник GameLayout ({x,y,w,h}) или Rect2 -> Rect2.
 const R2 = (r) => (r instanceof Rect2 ? r.clone() : new Rect2(r.x, r.y, r.w, r.h));
@@ -73,6 +75,7 @@ export class Game extends Control {
   static WIN_MOVE_TIME = WIN_MOVE_TIME; static WIN_HIDE_TIME = WIN_HIDE_TIME; static WIN_RETURN_TIME = WIN_RETURN_TIME;
   static WIN_SLIDE_TOP = WIN_SLIDE_TOP; static WIN_SLIDE_BOTTOM = WIN_SLIDE_BOTTOM; static WIN_SLIDE_SIDE = WIN_SLIDE_SIDE;
   static WIN_SHOW_AT = WIN_SHOW_AT; static MISTAKE_WARN = MISTAKE_WARN; static MISTAKE_RETURN = MISTAKE_RETURN;
+  static HEART_STOCK_GAP = HEART_STOCK_GAP;
 
   constructor() {
     super();
@@ -152,7 +155,8 @@ export class Game extends Control {
     this.board.landed.connect((b, r) => this._on_block_landed(b, r), this);
     this.board_area.resized.connect(() => this._layout_board(), this);
     this.hint_button.pressed.connect(() => this.hints.request(), this);
-    GameState.shop_changed.connect(() => { if (this.level_data.pieces) this.update_hint_badge(); }, this);
+    // Покупка (в т.ч. в окне магазина на уровне), восстановленная или из облака: число на подсказке и «+N» у сердец.
+    GameState.shop_changed.connect(() => { if (this.level_data.pieces) { this.update_hint_badge(); this.update_heart_stock(); } }, this);
     this.pause_button.pressed.connect(() => this._on_pause_pressed(), this);
     this.pause_panel.closed.connect(() => this._on_resume(), this);
     this.pause_panel.home_pressed.connect(() => this._on_home_pressed(), this);
@@ -181,6 +185,9 @@ export class Game extends Control {
     this.shop_panel = load(SHOP_SCENE).instantiate();
     this.shop_panel.name = 'ShopPanel';
     this.add_child(this.shop_panel);
+    // Сессия 51: окно создаётся после Desktop.add_hover_all(this) выше — наведение его кнопкам (×1,05, «рука») даём
+    // отдельно, как в меню (там окно создано до add_hover_all, и кнопки росли, а на уровне — нет).
+    Desktop.add_hover_all(this.shop_panel);
     this.shop_panel.closed.connect(() => this._on_resume(), this);
     this._sync_shop();
     this.apply_layout(this.size);
@@ -393,6 +400,7 @@ export class Game extends Control {
     Game._place(this.remaining_label, this.remaining_rect());
     this.hearts_bar.row_max = L.hearts_row;
     this.remaining_label.add_theme_font_size_override('font_size', L.remaining_size);
+    this.hearts_bar.stock_room = this.heart_stock_room(); // «+N» — до подсказки / плашки (сессия 52)
     this.header.configure(L.title_size, L.score_size, L.title_y, L.score_y);
     // Сначала гнёзда нового размера, потом рамка лотка.
     this.tray.arrange(L.vertical, new Vector2(L.slot.x, L.slot.y), L.separation, L.tray_scale, L.shelf_pad);
@@ -441,7 +449,29 @@ export class Game extends Control {
     }
     this.remaining_label.text = fmt(tr('Осталось блоков: %d'), this.tray.remaining_count());
     this.hearts_bar.show_hearts(this.hearts.left, this.hearts.max_hearts);
+    this.update_heart_stock();
     this.update_hint_badge();
+  }
+
+  // Купленные сердца (сессия 51): «+N» справа сверху от сердец (HeartsBar.show_stock). На уровне без сердец полоса пуста.
+  update_heart_stock() {
+    this.hearts_bar.stock_room = this.heart_stock_room();
+    this.hearts_bar.show_stock(GameState.stock_left('revives'));
+  }
+
+  // Сессия 52: место «+N» справа — px от левого края полосы сердец (она первая в полосе действий) до кнопки
+  // подсказки, а если плашка «Осталось блоков» в том же ряду (портрет) — до её видимой «таблетки» (ширина по тексту:
+  // язык и число), минус HEART_STOCK_GAP. Раскладки ещё нет — 0 (без предела).
+  heart_stock_room() {
+    const L = this.layout;
+    if (!L || !L.actions) return 0.0;
+    const a = L.actions;
+    let right = a.x + a.w - this.hint_button.custom_minimum_size.x;
+    const rem = this.remaining_rect();
+    if (this.hearts.is_limited() && rem.position.y < a.y + a.h && rem.end.y > a.y) {
+      right = Math.min(right, rem.position.x + this.remaining_label.pill_rect().position.x);
+    }
+    return Math.max(1.0, right - a.x - HEART_STOCK_GAP);
   }
 
   // Значок на подсказке (13.2b): число подсказок без рекламы, когда их нет — «реклама», вне Яндекса — ничего.
@@ -637,6 +667,26 @@ export class Game extends Control {
   // Ошибочный блок ещё на поле — трескается и сейчас вернётся в гнездо.
   has_mistake() { return this._mistake != null; }
 
+  // Ошибка стоит сердца (20.1a). Сессия 51: купленные сердца (запас 'revives', товар hearts_5) — сверх бесплатных и
+  // сгорают ПЕРВЫМИ: «+5» -> «+4» …, бесплатные целы; запас кончился — горят бесплатные. Ошибка считается всегда
+  // (звёзды — Hearts.stars). Метрика (20.1e): dead_end; на уровне с сердцами — heart_lost (сколько бесплатных осталось,
+  // купленное — 'stock'), последнее — hearts_out (сразу, в кадре хода). true — сгорело купленное.
+  lose_heart() {
+    const from_stock = this.hearts.is_limited() && !this.hearts.is_out() && GameState.stock_left('revives') > 0;
+    this.hearts.lose(from_stock);
+    if (from_stock) GameState.spend_stock('revives');
+    this.save_attempt();
+    Analytics.run_dead_end();
+    if (this.hearts.is_limited()) {
+      Analytics.run_heart_lost(from_stock ? 'stock' : this.hearts.left);
+      if (this.hearts.is_out()) {
+        Analytics.run_hearts_out(this.moves.length, this._pieces_total());
+        if (!this.daily_mode && this.lab_mechanic === '') GameState.note_hearts_out(this.level); // 21.3
+      }
+    }
+    return from_stock;
+  }
+
   // Ошибка (20.1a): блок b из гнезда i лёг на место r, после которого поле не заполнить. Сердце сгорает сразу; ход не
   // засчитан. Через MISTAKE_WARN — трещина (_play_dead_end), через MISTAKE_RETURN — обратно в гнездо. dead — числа,
   // которым больше негде встать: их подсвечивает поле (без сообщения словами, сессия 21).
@@ -646,17 +696,7 @@ export class Game extends Control {
     this.tray.clear_slot(i);
     this.board.place_block(b, r);
     this._mistake = { block: b, slot: i, rect: r, dead: dead.slice() };
-    this.hearts.lose();
-    this.save_attempt();
-    // Метрика (20.1e): dead_end; на уровне с сердцами — heart_lost, последнее — hearts_out (сразу, в кадре хода).
-    Analytics.run_dead_end();
-    if (this.hearts.is_limited()) {
-      Analytics.run_heart_lost(this.hearts.left);
-      if (this.hearts.is_out()) {
-        Analytics.run_hearts_out(this.moves.length, this._pieces_total());
-        if (!this.daily_mode && this.lab_mechanic === '') GameState.note_hearts_out(this.level); // 21.3
-      }
-    }
+    this.lose_heart();
     this._reset_note_streak();
     this.line_streak = 0;
     b.warn(MISTAKE_WARN);
@@ -717,6 +757,8 @@ export class Game extends Control {
     const o = HeartsPanel.offer_for(this.hearts.can_revive(YSDK.revive_max()), YSDK.is_rewarded_available(),
       this.hearts.can_continue_free(YSDK.revive_free_on_fail()));
     // 21.7: вместо рекламы (или когда её нет) — сердце из купленного запаса; бесплатное остаётся бесплатным.
+    // Сессия 51: купленные сгорают раньше бесплатных (lose_heart), так что к окну запас обычно пуст; здесь он бывает,
+    // только если сердца купили, когда эти уже кончились (магазин в меню, вернулся на уровень) или пришли из облака.
     if ((o === HeartsPanel.Offer.AD || o === HeartsPanel.Offer.NO_AD) && GameState.stock_left('revives') > 0) return HeartsPanel.Offer.STOCK;
     return o;
   }
@@ -820,7 +862,7 @@ export class Game extends Control {
     return true;
   }
 
-  // Сердце на полосе догорело — «пуф» (HeartsBar.puffed, 20.1c).
+  // Сердце на полосе догорело — «пуф» (HeartsBar.puffed, 20.1c; −1 — купленное «+N», сессия 51).
   _on_heart_puffed(_index) { Audio.play(Audio.PUFF); }
 
   // Осталось последнее сердце из нескольких — тихий удар сердца (HeartsBar.last_heart).
