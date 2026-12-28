@@ -15,6 +15,9 @@
 // 22.4 (сессия 59, только порт): у каждого Chapters.CROWN_EVERY-го уровня (10, 20, …) над кружком — корона
 // (_draw_crown): картинка из атласа — crown у открытых, бледная crown_locked у закрытых (цель впереди видна).
 // Сессия 60: нарисованная кодом корона заменена рисунком в стиле звезды (art/icons/crown*.png, 166×128).
+// Сессия 61 (просьба владельца): корона маленькая и висит НАД кружком с просветом CROWN_LIFT, его не касается; размер
+// у всех кружков один (CROWN_W), растёт только вместе с кружком под курсором. Чтобы она поместилась под звёздами
+// кружка выше, дорога от коронного уровня до следующего длиннее на CROWN_GAP (rise).
 // Отличия от GDScript: State — объект-перечисление; visible_range возвращает {x: нижний, y: верхний} (Vector2i);
 // stars / skipped — Map (как GameState.level_stars / level_skipped); draw_style_box запоминает стиль по ссылке,
 // поэтому у тени, губы и лица плашки — свои StyleBoxFlat на каждую плашку (_banner_boxes).
@@ -63,8 +66,9 @@ const SKIPPED_COLOR = Color.html('#B7A6F2');
 const LOCKED_ALPHA = 0.5;
 // Замок: высота LOCK_K диаметра кружка, непрозрачность LOCK_ALPHA.
 const LOCK_K = 0.5, LOCK_ALPHA = 1.0;
-// Главы: добавка к шагу перед первым уровнем главы; плашка.
-const CHAPTER_GAP = 120.0, BANNER_H = 60.0, BANNER_FONT = 28, BANNER_PAD = 34.0, BANNER_MIN_W = 300.0;
+// Главы: добавка к шагу перед первым уровнем главы; плашка. Сессия 61: CHAPTER_GAP 120 -> 130 — последний уровень
+// главы коронный, его корона (с CROWN_GAP) должна пройти под плашкой и у крупного текущего кружка под курсором.
+const CHAPTER_GAP = 130.0, BANNER_H = 60.0, BANNER_FONT = 28, BANNER_PAD = 34.0, BANNER_MIN_W = 300.0;
 const BANNER_DEPTH = 6.0, BANNER_SHADOW = 5.0, BANNER_RIM = new Color(1, 1, 1, 0.6), BANNER_RIM_W = 3.0, BANNER_LOCKED_ALPHA = 0.55;
 // Плашка главы 1 — ниже середины уровня 1 на столько px.
 const FIRST_BANNER_DROP = 135.0;
@@ -77,10 +81,13 @@ const HOVER_SCALE = 1.06;
 const TAP_SLOP = 24.0, HIT_PAD = 8.0;
 // Закрытый уровень вздрагивает: время, размах.
 const SHAKE_TIME = 0.35, SHAKE_PX = 9.0;
-// Корона (22.4) — картинка 166×128 (art/icons/crown.png, crown_locked.png): ширина d·CROWN_W_K, высота по
-// CROWN_ASPECT; верх — на d·CROWN_TOP_K выше центра кружка, низ садится на кружок и не задевает цифру; верх не
-// доходит до звёзд кружка выше (STEP 150; тест map). Тень — та же картинка цветом Palette.SHADE, ниже на d·CROWN_SHADOW_K.
-const CROWN_W_K = 0.6, CROWN_ASPECT = 128.0 / 166.0, CROWN_TOP_K = 0.66, CROWN_SHADOW_K = 0.03;
+// Корона (22.4, сессия 61) — картинка 166×128 (art/icons/crown.png, crown_locked.png) над кружком: ширина CROWN_W px
+// (у всех кружков, и у крупного текущего), высота по CROWN_ASPECT; низ выше верхнего края кружка на CROWN_LIFT px
+// (просвет, корона не касается кружка); без тени, как звёзды. Дорога от коронного уровня до следующего длиннее на
+// CROWN_GAP: кружок выше сдвинут вбок всего на 50 px, и без добавки корона упёрлась бы в его звёзды. Зазоры по
+// контуру картинок (тест map_crown): до звёзд кружка выше ≥ 3 px, до тени плашки главы ≥ 3 px; под курсором
+// (всё ×HOVER_SCALE) — не касаются.
+const CROWN_W = 36.0, CROWN_ASPECT = 128.0 / 166.0, CROWN_LIFT = 8.0, CROWN_GAP = 14.0;
 
 const _tex = new Map();
 const icon = (name) => {
@@ -107,7 +114,7 @@ export class MapPath extends Control {
   static STAR_LIFT = STAR_LIFT; static STAR_DROP = STAR_DROP; static PULSE_GROW = PULSE_GROW; static PULSE_TIME = PULSE_TIME;
   static PULSE_W = PULSE_W; static PULSE_ALPHA = PULSE_ALPHA; static HOVER_SCALE = HOVER_SCALE; static TAP_SLOP = TAP_SLOP;
   static HIT_PAD = HIT_PAD; static SHAKE_TIME = SHAKE_TIME; static SHAKE_PX = SHAKE_PX;
-  static CROWN_W_K = CROWN_W_K; static CROWN_ASPECT = CROWN_ASPECT; static CROWN_TOP_K = CROWN_TOP_K;
+  static CROWN_W = CROWN_W; static CROWN_ASPECT = CROWN_ASPECT; static CROWN_LIFT = CROWN_LIFT; static CROWN_GAP = CROWN_GAP;
   static get FONT() { return _font || (_font = preload('res://assets/fonts/nunito_black.ttf')); }
   static get STAR_ON() { return icon('star'); }
   static get STAR_OFF() { return icon('star_empty'); }
@@ -161,13 +168,16 @@ export class MapPath extends Control {
     return PAD_TOP + PAD_BOTTOM + MapPath.rise(Math.max(1, n));
   }
 
-  // Высота точки дороги t (в «уровнях», 1 — уровень 1) над уровнем 1: по STEP на уровень и CHAPTER_GAP перед
-  // первым уровнем каждой главы (внутри этого отрезка зазор растёт линейно — дорога непрерывна).
+  // Высота точки дороги t (в «уровнях», 1 — уровень 1) над уровнем 1: по STEP на уровень, CHAPTER_GAP перед
+  // первым уровнем каждой главы и CROWN_GAP после каждого коронного (сессия 61; внутри отрезка добавка растёт
+  // линейно — дорога непрерывна).
   static rise(t) {
     const whole = Math.floor(t);
     let gaps = Chapters.starts_upto(whole);
+    let crowns = whole >= 1 ? Math.floor((whole - 1) / Chapters.CROWN_EVERY) : 0; // коронных уровней ниже whole
     if (t > whole && Chapters.is_start(whole + 1)) gaps += t - whole;
-    return (t - 1.0) * STEP + gaps * CHAPTER_GAP;
+    if (t > whole && Chapters.has_crown(whole)) crowns += t - whole;
+    return (t - 1.0) * STEP + gaps * CHAPTER_GAP + crowns * CROWN_GAP;
   }
 
   // Наибольший уровень 1..n_max, чей кружок не выше высоты h над уровнем 1; 1 — если ниже.
@@ -383,7 +393,7 @@ export class MapPath extends Control {
     if (st === State.LOCKED) {
       MapPath.draw_node_png(this, MapPath.LOCKED_TEX, c, d, LOCKED_ALPHA);
       this._draw_lock(c, d);
-      if (Chapters.has_crown(n)) this._draw_crown(c, d, true);
+      if (Chapters.has_crown(n)) this._draw_crown(c, d, true, 1.0);
       return;
     }
     if (st === State.CURRENT && this.pulse > 0.0) {
@@ -394,19 +404,19 @@ export class MapPath extends Control {
     MapPath.draw_node_png(this, this.node_texture(n), c, d);
     this._draw_number(n, new Vector2(c.x, c.y - d * FACE_Y_K), d, col.darkened(0.45));
     if (st === State.PASSED) this._draw_stars(c, rad, this._stars_of(n));
-    if (Chapters.has_crown(n)) this._draw_crown(c, d, false);
+    if (Chapters.has_crown(n)) this._draw_crown(c, d, false, n === this.hovered ? HOVER_SCALE : 1.0);
   }
 
-  // Прямоугольник короны над кружком с центром c и диаметром d (22.4).
-  static crown_rect(c, d, dy = 0.0) {
-    const w = d * CROWN_W_K, h = w * CROWN_ASPECT;
-    return new Rect2(c.x - w * 0.5, c.y - d * CROWN_TOP_K + dy, w, h);
+  // Прямоугольник короны над кружком с центром c и диаметром d (уже с учётом наведения); s — множитель наведения
+  // (1 или HOVER_SCALE): корона CROWN_W·s, низ на CROWN_LIFT·s выше верхнего края кружка (22.4, сессия 61).
+  static crown_rect(c, d, s = 1.0) {
+    const w = CROWN_W * s, h = w * CROWN_ASPECT;
+    return new Rect2(c.x - w * 0.5, c.y - d * 0.5 - CROWN_LIFT * s - h, w, h);
   }
 
-  // Корона уровня-«вызова» (22.4): мягкая тень и картинка (у закрытого уровня — бледная, без тени).
-  _draw_crown(c, d, locked) {
-    if (!locked) this.draw_texture_rect(MapPath.CROWN_TEX, MapPath.crown_rect(c, d, d * CROWN_SHADOW_K), false, Palette.SHADE);
-    this.draw_texture_rect(locked ? MapPath.CROWN_LOCKED_TEX : MapPath.CROWN_TEX, MapPath.crown_rect(c, d), false);
+  // Корона уровня-«вызова» (22.4): картинка над кружком (у закрытого уровня — бледная).
+  _draw_crown(c, d, locked, s = 1.0) {
+    this.draw_texture_rect(locked ? MapPath.CROWN_LOCKED_TEX : MapPath.CROWN_TEX, MapPath.crown_rect(c, d, s), false);
   }
 
   _draw_number(n, at, d, ink) {
@@ -424,11 +434,14 @@ export class MapPath extends Control {
   }
 
   _draw_stars(c, rad, got) {
-    for (let i = 0; i < 3; i++) {
-      const x = c.x + (i - 1) * STAR_DX - STAR_SIZE * 0.5;
-      const y = c.y + rad + STAR_DROP * STAR_SIZE - (i === 1 ? STAR_LIFT : 0.0);
-      this.draw_texture_rect(i < got ? MapPath.STAR_ON : MapPath.STAR_OFF, new Rect2(x, y, STAR_SIZE, STAR_SIZE), false);
-    }
+    for (let i = 0; i < 3; i++) this.draw_texture_rect(i < got ? MapPath.STAR_ON : MapPath.STAR_OFF, MapPath.star_rect(c, rad, i), false);
+  }
+
+  // Звезда i (0..2) под кружком с центром c и радиусом rad; средняя чуть выше (тест короны — map_crown).
+  static star_rect(c, rad, i) {
+    const x = c.x + (i - 1) * STAR_DX - STAR_SIZE * 0.5;
+    const y = c.y + rad + STAR_DROP * STAR_SIZE - (i === 1 ? STAR_LIFT : 0.0);
+    return new Rect2(x, y, STAR_SIZE, STAR_SIZE);
   }
 
   // Плашки глав, начинающихся в видимых уровнях r (и следующей за ними).

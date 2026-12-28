@@ -71,7 +71,8 @@ check(map.score_label.text === HudHeader.format_score(GameState.total_score), `�
   for (let n = 1; n <= path.count; n++) {
     const at = path.node_pos(n);
     wave_ok = wave_ok && path.level_at(at) === n && Math.abs(at.x - path.size.x * 0.5) <= MapPath.AMP + 0.5;
-    if (n > 1) wave_ok = wave_ok && approx(path.node_pos(n - 1).y - at.y, MapPath.STEP);
+    // Сессия 61: после коронного уровня (10) шаг длиннее на CROWN_GAP.
+    if (n > 1) wave_ok = wave_ok && approx(path.node_pos(n - 1).y - at.y, MapPath.STEP + (Chapters.has_crown(n - 1) ? MapPath.CROWN_GAP : 0));
   }
   check(wave_ok, 'карта: кружки на волне снизу вверх и находятся касанием');
 }
@@ -79,28 +80,25 @@ check(path.level_at(path.node_pos(1).add(new Vector2(MapPath.NODE_D, 0))) === 0 
   'карта: касание мимо кружков не попадает в уровень');
 const S = MapPath.State;
 // 22.4 (сессия 59): корона у каждого 10-го уровня — золотая у пройденного 10-го, бледная у закрытого 20-го; у
-// остальных нет. Корона над кружком и не выше середины пути до кружка выше.
+// остальных нет. Сессия 61: размер и зазоры короны — тест map_crown (по контуру картинок); здесь — кто рисует и с
+// каким множителем наведения.
 {
   const seen = [];
   const orig = path._draw_crown;
-  path._draw_crown = function (c, d, locked) { seen.push([this === path ? 'ok' : 'x', locked]); return orig.call(this, c, d, locked); };
+  path._draw_crown = function (c, d, locked, s) { seen.push([this === path ? 'ok' : 'x', locked, s]); return orig.call(this, c, d, locked, s); };
   const crowned = (n) => { seen.length = 0; path._draw_node(n); return seen.slice(); };
   const c10 = crowned(10), c20 = crowned(20), c11 = crowned(11), c12 = crowned(12);
-  check(path.state_of(10) === S.PASSED && path.state_of(20) === S.LOCKED && c10.length === 1 && c10[0][1] === false
-    && c20.length === 1 && c20[0][1] === true && c11.length === 0 && c12.length === 0,
+  check(path.state_of(10) === S.PASSED && path.state_of(20) === S.LOCKED && c10.length === 1 && c10[0][1] === false && c10[0][2] === 1.0
+    && c20.length === 1 && c20[0][1] === true && c20[0][2] === 1.0 && c11.length === 0 && c12.length === 0,
     `карта: короны 10 ${JSON.stringify(c10)}, 20 ${JSON.stringify(c20)}, 11 ${c11.length}, 12 ${c12.length}`);
+  const was_hovered = path.hovered;
+  path.hovered = 10;
+  const c10h = crowned(10);
+  path.hovered = was_hovered;
+  check(c10h.length === 1 && c10h[0][2] === MapPath.HOVER_SCALE, `карта: корона 10 под курсором ${JSON.stringify(c10h)}`);
   path._draw_crown = orig;
   const before = cmds(path).length;
   check(before > 0, 'карта: рисование с коронами без ошибок');
-  // Сессия 60: корона — картинка. Над кружком, низ выше цифры, верх ниже звёзд кружка выше (звёзды висят под ним,
-  // STEP выше) с запасом 3 px; у кружка под курсором (HOVER_SCALE, ненадолго) — без запаса.
-  const at = path.node_pos(10), stars_above = -MapPath.STEP + MapPath.NODE_D * 0.5 + MapPath.STAR_DROP * MapPath.STAR_SIZE + MapPath.STAR_SIZE;
-  for (const d of [MapPath.NODE_D, MapPath.NODE_D * MapPath.HOVER_SCALE]) {
-    const r = MapPath.crown_rect(at, d), top = r.position.y - at.y, bottom = r.position.y + r.size.y - at.y;
-    check(Math.abs(r.position.x + r.size.x * 0.5 - at.x) < 0.01 && bottom < -d * 0.19 && bottom > -d * 0.5 && top > stars_above + (d === MapPath.NODE_D ? 3.0 : 0.0)
-      && approx(r.size.y / r.size.x, 128 / 166),
-      `карта: корона ${d.toFixed(0)} над кружком 10 (низ ${bottom.toFixed(1)}, верх ${top.toFixed(1)}, звёзды выше до ${stars_above.toFixed(1)})`);
-  }
   check(MapPath.CROWN_TEX && MapPath.CROWN_LOCKED_TEX && MapPath.CROWN_TEX !== MapPath.CROWN_LOCKED_TEX, 'карта: картинки короны в атласе');
   let only_tens = true;
   for (let n = 1; n <= 1000; n++) only_tens = only_tens && Chapters.has_crown(n) === (n % 10 === 0);
@@ -258,12 +256,12 @@ await frames(1);
   let rise_bad = MapPath.rise(1) === 0 ? 0 : 1;
   for (let lv = 2; lv <= last; lv++) {
     const r0 = MapPath.rise(lv - 1), r1 = MapPath.rise(lv);
-    const step = MapPath.STEP + (Chapters.is_start(lv) ? MapPath.CHAPTER_GAP : 0);
+    const step = MapPath.STEP + (Chapters.is_start(lv) ? MapPath.CHAPTER_GAP : 0) + (Chapters.has_crown(lv - 1) ? MapPath.CROWN_GAP : 0);
     const half = MapPath.rise(lv - 0.5);
     if (!approx(r1 - r0, step) || !approx(half, (r0 + r1) * 0.5) || MapPath.level_below(r1, last) !== lv
       || MapPath.level_below(r1 - 0.5, last) !== lv - 1) rise_bad++;
   }
-  check(rise_bad === 0 && approx(MapPath.rise(61), 60 * MapPath.STEP + MapPath.CHAPTER_GAP),
+  check(rise_bad === 0 && approx(MapPath.rise(61), 60 * MapPath.STEP + MapPath.CHAPTER_GAP + 6 * MapPath.CROWN_GAP),
     `карта глав: rise / level_below не сходятся на ${rise_bad} из ${last}, rise(61) = ${MapPath.rise(61)}`);
 }
 GameState.reset_progress();
@@ -275,7 +273,7 @@ path = map.path;
   for (let n = 1; n <= path.count; n++) hit_ok = hit_ok && path.level_at(path.node_pos(n)) === n;
   check(hit_ok, `карта глав: текущий ${path.current}, кружки находятся касанием через зазор`);
   const p60 = path.node_pos(60), p61 = path.node_pos(61), bp = path.banner_pos(61);
-  check(approx(p60.y - p61.y, MapPath.STEP + MapPath.CHAPTER_GAP) && approx(bp.y, (p60.y + p61.y) * 0.5)
+  check(approx(p60.y - p61.y, MapPath.STEP + MapPath.CHAPTER_GAP + MapPath.CROWN_GAP) && approx(bp.y, (p60.y + p61.y) * 0.5)
     && approx(bp.x, path.size.x * 0.5) && path.level_at(bp) === 0, `карта глав: плашка главы 2 в ${bp}`);
   const b_top = bp.y - MapPath.BANNER_H * 0.5 - MapPath.BANNER_DEPTH * 0.5;
   const b_bottom = bp.y + MapPath.BANNER_H * 0.5 + MapPath.BANNER_DEPTH * 0.5 + MapPath.BANNER_SHADOW;
