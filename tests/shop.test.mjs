@@ -368,16 +368,20 @@ check(game.tray.remaining_count() === rem2 - 2 && game.placed_rects().length ===
 GameState.clear_attempt(`l:${lvl2}`);
 game.start_level(lvl); tick();
 
-// Сердца: реклама есть, запас есть — сердце из запаса.
+// Сердца: реклама есть, запас есть — продолжить за купленное. Сессия 57: запас при продолжении не списывается и в
+// бесплатные не переносится — попытка живёт на нём (Hearts.on_stock), купленное сгорает только ошибкой.
 GameState.add_stock('revives', 1, 'gr1');
 game.hearts.left = 0;
 game._on_hearts_out();
 check(game.hearts_panel.visible && game.hearts_panel.offer === HeartsPanel.Offer.STOCK, 'окно сердец: из запаса вместо рекламы (' + HeartsPanel.OFFER_KEYS[game.hearts_panel.offer] + ')');
 check(game.hearts_panel.can_continue(), 'из запаса — «Продолжить» есть');
+check(game.hearts_panel.continue_button.subtitle === 'СЕРДЕЦ: 1', `из запаса — подпись «СЕРДЕЦ: 1» (${game.hearts_panel.continue_button.subtitle})`);
 game._on_hearts_continue();
-check(game.hearts.left === 1 && !game.hearts_panel.visible && game.can_play() && ads === 1, 'сердце из запаса: +1, окно закрыто, без рекламы');
-check(GameState.stock_left('revives') === 0 && goal('revive').revive[Analytics.run_key] === 'stock', 'запас сердец −1, Метрика revive stock');
-game.hearts.left = 0;
+check(game.hearts.left === 0 && game.hearts.on_stock && !game.hearts.is_out() && !game.hearts_panel.visible && game.can_play() && ads === 1,
+  'за купленное: живёт на запасе, окно закрыто, без рекламы');
+check(GameState.stock_left('revives') === 1 && goal('revive').revive[Analytics.run_key] === 'stock', 'запас при продолжении цел, Метрика revive stock');
+check(game.lose_heart() && GameState.stock_left('revives') === 0 && game.hearts.is_out() && !game.hearts.on_stock,
+  'ошибка — купленное сгорело, запаса нет — сердца кончились');
 game._on_hearts_out();
 check(game.hearts_panel.offer === HeartsPanel.Offer.AD, 'запас кончился — снова реклама (' + HeartsPanel.OFFER_KEYS[game.hearts_panel.offer] + ')');
 GameState.add_stock('revives', 2, 'gr2');
@@ -396,15 +400,17 @@ const can_more = game.hearts.can_revive(YSDK.revive_max());
 check(game.hearts_panel.offer === (can_more ? HeartsPanel.Offer.STOCK : HeartsPanel.Offer.LIMIT), 'без рекламы, бесплатное взято — из запаса');
 if (can_more) {
   game._on_hearts_continue();
-  check(game.hearts.left === 1 && GameState.stock_left('revives') === 1, 'NO_AD -> из запаса: +1 сердце, −1 запас');
+  check(game.hearts.left === 0 && game.hearts.on_stock && !game.hearts.is_out() && GameState.stock_left('revives') === 2,
+    'NO_AD -> за купленное: живёт на запасе, запас цел (2)');
 }
 // Предел возрождений важнее запаса.
 game.hearts.revives = YSDK.revive_max();
 game.hearts.left = 0;
+game.hearts.on_stock = false;
 game._on_hearts_out();
 check(game.hearts_panel.offer === HeartsPanel.Offer.LIMIT && !game.hearts_panel.can_continue(), 'предел возрождений — запас не предлагается');
 game._revive_from_panel(false, 'stock');
-check(game.hearts.left === 0 && GameState.stock_left('revives') === (can_more ? 1 : 2), 'предел: запас не списан');
+check(game.hearts.left === 0 && game.hearts.is_out() && GameState.stock_left('revives') === 2, 'предел: запас не списан');
 game.hearts_panel.close();
 [YSDK._bridge, YSDK.is_available, YSDK.show_rewarded, YSDK._free_hints] = ysdk_g;
 

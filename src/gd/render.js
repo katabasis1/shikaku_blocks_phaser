@@ -305,10 +305,16 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------------ геометрия узла
-  _geometry(item) {
-    if (!item._redraw && !item._cmds_new && item._rgeo) return item._rgeo;
-    const cmds = !item._redraw && item._cmds_new ? item._cmds_new : item._rebuild_cmds(); // _cmds_new — из SceneTree._draw_pass
+  // s — пикселей экрана на единицу узла (масштаб окна × масштаб узла, _draw_ents). Готовая геометрия пересобирается из
+  // прежних команд (без _draw) при смене масштаба окна (px у линий/рамок) и, если у узла есть StyleBoxFlat, при смене s
+  // больше чем на GEO_RESCALE (сглаживание рамки — 1 px экрана, render_geom.stylebox_piece; сессия 57).
+  _geometry(item, s = 0) {
+    const fresh = item._redraw || item._cmds_new || !item._rgeo;
+    if (!fresh && item._rgeo_z === this.zoom && !(item._rgeo_sb && s > 0 && Math.abs(s / item._rgeo_s - 1) > GEO_RESCALE)) return item._rgeo;
+    // _cmds_new — из SceneTree._draw_pass
+    const cmds = !fresh ? item._rcmds : !item._redraw && item._cmds_new ? item._cmds_new : item._rebuild_cmds();
     item._cmds_new = null;
+    item._rcmds = cmds; item._rgeo_z = this.zoom; item._rgeo_s = s; item._rgeo_sb = false;
     const px = 1 / (this.zoom || 1);
     const out = [];
     for (const c of cmds) {
@@ -319,7 +325,10 @@ export class Renderer {
         case 'line': p = G.polyline_piece(c.pts, c.c, c.w, px); break;
         case 'poly': p = G.poly_piece(c.pts, c.c, c.cs); break;
         case 'tex': { const ti = this.texinfo(c.t); p = G.tex_piece(c.t, ti, c.r, c.src || null, c.c, c.tile, c.transpose); break; }
-        case 'sb': if (c.sb && c.sb.bg_color) p = G.stylebox_piece(c.sb, c.r); break;
+        case 'sb': if (c.sb && c.sb.bg_color) {
+          const cs = s * (c.xf ? Math.hypot(c.xf.a, c.xf.b) : 1);
+          p = G.stylebox_piece(c.sb, c.r, cs > 1e-4 ? 1 / cs : 0); item._rgeo_sb = true;
+        } break;
         case 'label': out.push({ text: c.spec, key: text_key(c.spec), xf: c.xf, clip: c.clip || null }); break;
         case 'text': { const spec = string_spec(c); out.push({ text: spec, key: text_key(spec), xf: c.xf, clip: null }); break; }
       }
@@ -387,7 +396,7 @@ export class Renderer {
   _draw_ents(ents) {
     for (const e of ents) {
       const n = e.n;
-      const geo = this._geometry(n);
+      const geo = this._geometry(n, this.zoom * Math.max(Math.hypot(e.xf.a, e.xf.b), Math.hypot(e.xf.c, e.xf.d)));
       if (!geo.length) continue;
       const mat = e.mat;
       const sm = mat instanceof ShaderMaterial && mat.shader ? mat : null;
@@ -535,6 +544,7 @@ export class Renderer {
 
 // ---------------------------------------------------------------------------------------------- помощники
 const IDENT = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+const GEO_RESCALE = 0.12;
 function mul(p, q) { // p * q (как Transform2D.mul)
   return { a: p.a * q.a + p.c * q.b, b: p.b * q.a + p.d * q.b, c: p.a * q.c + p.c * q.d, d: p.b * q.c + p.d * q.d,
     tx: p.a * q.tx + p.c * q.ty + p.tx, ty: p.b * q.tx + p.d * q.ty + p.ty };

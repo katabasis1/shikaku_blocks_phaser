@@ -16,7 +16,8 @@ import { launch } from './promo/cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const DIST = path.join(ROOT, process.env.DIST || 'dist_promo');
-const FORMATS = { phone: [1080, 1920], desktop: [1920, 1080], small: [720, 1280], wide: [2400, 1080] };
+// mini (сессия 57) — окно 440×794 при плотности 1, как снимок игрока с рваной обводкой «КУПЛЕНО» (масштаб ~0.6).
+const FORMATS = { phone: [1080, 1920], desktop: [1920, 1080], small: [720, 1280], wide: [2400, 1080], mini: [440, 794] };
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = arg('out', '/tmp/ui');
@@ -62,8 +63,9 @@ const SHOP_MEASURE = `(() => { const S = window.__shikaku, m = S.SceneTree.curre
   return JSON.stringify({ bad, info }); })()`;
 async function shop_shots(cdp, fmt, lang) {
   await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});
-    if (!S.SceneTree.current_scene.shop_panel) S.SceneTree.change_scene_to_file('res://scenes/menu/menu.tscn'); })()`);
-  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.shop_panel', 60000);
+    if (!S.SceneTree.current_scene.shop_button) S.SceneTree.change_scene_to_file('res://scenes/menu/menu.tscn'); })()`);
+  // Сессия 57: окно магазина есть и на уровне (сессия 55) — ждём меню по кнопке «МАГАЗИН», а не по окну.
+  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.shop_button', 60000);
   await sleep(1200);
   const open = await cdp.eval(SHOP_SETUP);
   await sleep(1200);
@@ -244,11 +246,34 @@ async function hearts_out(cdp, fmt, lang) {
   await shot('ad', `hp.open(O.AD, g.hearts.max_hearts, false, g.can_offer_shop());`);
   await shot('skip', `hp.open(O.AD, g.hearts.max_hearts, true, g.can_offer_shop());`);
   await shot('noad', `hp.open(O.NO_AD, g.hearts.max_hearts, false, g.can_offer_shop());`);
+  // Сессия 57: за купленные — «СЕРДЕЦ: 5» и своё пояснение.
+  await shot('stock', `hp.set_stock(5); hp.open(O.STOCK, g.hearts.max_hearts, false, g.can_offer_shop());`);
   await cdp.eval(`(() => { const g = window.__shikaku.SceneTree.current_scene; g.hearts_panel.close(); g.shop_panel.open(); })()`);
   await sleep(1400);
   fs.writeFileSync(path.join(out, `${fmt}_${lang}_out_shop.png`), await cdp.screenshot('png'));
   await cdp.eval('window.__shikaku.SceneTree.current_scene.shop_panel.close()');
   console.log(fmt, lang, 'hearts_out', 'магазин', open, 'не влезло:', JSON.stringify(all));
+}
+// Сессия 57: --mode owned — окно магазина поверх уровня с купленным «Без рекламы» (рамка «КУПЛЕНО», жалоба игрока на
+// рваную обводку) -> <fmt>_<lang>_owned.png. В консоль — где «КУПЛЕНО» на снимке (px CSS) и масштаб игры.
+async function owned_shot(cdp, fmt, lang) {
+  await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});
+    S.GameState.learn(0x7fffffff); S.GameState.level = Math.max(S.GameState.level, 12);
+    S.SceneTree.change_scene_to_file('res://scenes/game/game.tscn'); })()`);
+  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.shop_panel', 60000);
+  await sleep(1500);
+  await cdp.eval(SHOP_SETUP);
+  await cdp.eval(`(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, Shop = window.__shop;
+    S.GameState.clear_attempt('l:12'); g.start_level(12); if (g.chapter_card.is_shown()) g.chapter_card.dismiss();
+    Shop.pending = 'no_ads'; Shop.on_purchase({ id: 'no_ads', ok: true, token: 'shot-owned' }); g.shop_panel.open(); })()`);
+  await sleep(1800);
+  fs.writeFileSync(path.join(out, `${fmt}_${lang}_owned.png`), await cdp.screenshot('png'));
+  const info = await cdp.eval(`(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, o = g.shop_panel.rows.get('no_ads').owned;
+    const r = o.get_global_rect(), vp = g.get_global_rect(), k = innerWidth / vp.size.x;
+    const f = (v) => +(v * k).toFixed(2); // доли px — для замера рамки (tools/ring_measure.py)
+    return JSON.stringify({ visible: o.is_visible_in_tree(), k: +k.toFixed(4), x: f(r.position.x), y: f(r.position.y),
+      w: f(r.size.x), h: f(r.size.y) }); })()`);
+  console.log(fmt, lang, 'owned', info);
 }
 await new Promise((r) => srv.listen(8791, '127.0.0.1', r));
 const cdp = await launch({ port: 9231 });
@@ -265,6 +290,7 @@ try {
       if (mode === 'hearts') { await hearts_shots(cdp, fmt, lang); continue; }
       if (mode === 'hearts_fit') { await hearts_fit(cdp, fmt, lang); continue; }
       if (mode === 'hearts_out') { await hearts_out(cdp, fmt, lang); continue; }
+      if (mode === 'owned') { await owned_shot(cdp, fmt, lang); continue; }
       // Свежий запуск открывает обучение (Game): для окна настроек — переход в меню, для паузы — пауза в игре.
       const scene_path = mode === 'pause' ? 'res://scenes/game/game.tscn' : 'res://scenes/menu/menu.tscn';
       await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});

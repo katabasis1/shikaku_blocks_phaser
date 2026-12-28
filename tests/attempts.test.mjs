@@ -16,7 +16,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const h = new Hearts(); h.reset(3);
   h.lose(); h.lose();
   const rec = h.to_record();
-  check(eq(rec, { left: 1, mistakes: 2, revives: 0, free_used: false }), `to_record ${JSON.stringify(rec)}`);
+  check(eq(rec, { left: 1, mistakes: 2, revives: 0, free_used: false, on_stock: false }), `to_record ${JSON.stringify(rec)}`);
   const g = new Hearts(); g.reset(3); g.restore(rec);
   check(g.left === 1 && g.mistakes === 2 && g.revives === 0 && !g.free_used && g.stars(0) === 1, 'restore: не те сердца/ошибки');
   check(g.stars(1) === 1, 'restore + подсказка: звёзд не 1');
@@ -39,15 +39,15 @@ GameState.init();
 GameState.reset_progress();
 check(GameState.attempts.size === 0 && GameState.attempt_of('l:5') === null, 'после reset_progress есть попытки');
 const FIELD = [[0, 0, 0, 3, 1], [2, 3, 0, 1, 3]];
-const REC5 = { left: 2, mistakes: 1, revives: 0, free_used: false, hints: 1, moves: FIELD, sig: 'v1:0badf00d' };
+const REC5 = { left: 2, mistakes: 1, revives: 0, free_used: false, on_stock: false, hints: 1, moves: FIELD, sig: 'v1:0badf00d' };
 GameState.save_attempt('l:5', REC5);
 let r = GameState.attempt_of('l:5');
 check(eq(r, REC5), `attempt_of ${JSON.stringify(r)}`);
 r.left = 99; r.moves[0][1] = 7; r.moves.push([1, 1, 1, 1, 1]);
 check(GameState.attempt_of('l:5').left === 2 && eq(GameState.attempt_of('l:5').moves, FIELD), 'attempt_of отдаёт не копию');
 // Мусор в записи — нули, без поля; пустой ключ не пишется.
-GameState.save_attempt('l:6', { left: -3, mistakes: 'x', hints: 2.7, free_used: 1 });
-check(eq(GameState.attempt_of('l:6'), { left: 0, mistakes: 0, revives: 0, free_used: false, hints: 2, moves: [], sig: '' }),
+GameState.save_attempt('l:6', { left: -3, mistakes: 'x', hints: 2.7, free_used: 1, on_stock: 'да' });
+check(eq(GameState.attempt_of('l:6'), { left: 0, mistakes: 0, revives: 0, free_used: false, on_stock: false, hints: 2, moves: [], sig: '' }),
   `мусор: ${JSON.stringify(GameState.attempt_of('l:6'))}`);
 GameState.save_attempt('', { left: 1 });
 check(!GameState.attempts.has(''), 'пустой ключ записан');

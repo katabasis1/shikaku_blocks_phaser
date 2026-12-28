@@ -184,11 +184,15 @@ export class HeartsBar extends Control {
 
   // Game.update_hud (сессия 51): купленных сердец n. Меньше — купленное сгорает (как сердце: ждёт heart_burn_delay,
   // раздувается heart_crack_time, «пуф» — новое число или тает); больше (покупка) — «+N» вырастает. Без сердец уровня
-  // (max 0) подписи нет.
-  show_stock(n) {
+  // (max 0) подписи нет. Сессия 57: quiet — меньше без сгорания (купленные перешли в сердца, Game.update_heart_stock):
+  // новое число сразу, без «пуфа».
+  show_stock(n, quiet = false) {
     n = Math.max(0, n | 0);
     if (n === this.stock) return;
-    if (n < this.stock) {
+    if (n < this.stock && quiet) {
+      this._stock_burn_from = -1.0;
+      this._stock_pop_from = -1.0;
+    } else if (n < this.stock) {
       if (this._stock_burn_from < 0.0) this._stock_old = this.stock;
       this._stock_burn_from = this._t + HeartsBar.cfg().heart_burn_delay;
       this._stock_puffed = false;

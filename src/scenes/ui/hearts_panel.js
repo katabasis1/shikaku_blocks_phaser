@@ -1,7 +1,7 @@
 // Порт scenes/ui/hearts_panel.gd (class_name HeartsPanel extends Control): окно «Сердца закончились» (20.1b).
 // Карточка как у паузы (CandyCard с фиолетовой шапкой шириной SettingsPanel.CARD_W, заголовок ужимается —
 // SettingsPanel.title_size; появление — AnimationPlayer «show»). Под шапкой — пустые сердца попытки (HeartsBar),
-// пояснение и кнопки: «ПРОДОЛЖИТЬ / +1 СЕРДЦЕ» (за рекламу — со значком ad.png), «ЗАНОВО» (светлая 400×80 или
+// пояснение и кнопки: «ПРОДОЛЖИТЬ / +1 СЕРДЦЕ» (за рекламу — со значком ad.png; за купленные — «СЕРДЕЦ: N»), «ЗАНОВО» (светлая 400×80 или
 // главная зелёная 400×110, когда продолжить нельзя), «ПРОПУСТИТЬ УРОВЕНЬ» (21.3, только skip_offered), «⌂ В меню».
 // Окно ничего не решает само: что предложить — offer_for, что делать после рекламы — after_ad (модель
 // tools/hearts_model.py, строки W и D эталона tests/hearts_expected.txt). Пока идёт реклама (set_busy) кнопки
@@ -16,7 +16,7 @@ import { NOTIFICATION_TRANSLATION_CHANGED } from '../../gd/node.js';
 import { register_script } from '../../gd/scene.js';
 import { Vector2 } from '../../gd/math.js';
 import { Signal } from '../../core/signal.js';
-import { TranslationServer, tr } from '../../core/i18n.js';
+import { TranslationServer, tr, fmt } from '../../core/i18n.js';
 import { Audio } from '../../autoload/audio.js';
 import { SoftShadow } from '../../scripts/soft_shadow.js';
 import { CandyButton } from '../../scripts/candy_button.js';
@@ -36,6 +36,9 @@ const NOTE_CLOSED = 'Сердце дают, если досмотреть рек
 const NOTE_FAILED = 'Реклама не загрузилась. Попробуй ещё раз или начни заново'; // msgid
 const NOTE_SKIP_CLOSED = 'Уровень пропускается, если досмотреть рекламу до конца'; // msgid
 const BUY = 'КУПИТЬ СЕРДЦА'; // msgid (сессия 55)
+// Сессия 57: продолжение за купленные запас не списывает — попытка живёт на всех купленных, поэтому у STOCK подпись
+// «СЕРДЕЦ: N» (N — запас, set_stock; двоеточие — без форм множественного числа), а не «+1 СЕРДЦЕ».
+const STOCK_SUB = 'СЕРДЕЦ: %d'; // msgid
 const BUY_ICON = 'res://assets/icons/shop.png';
 const RESTART_MINOR = new Vector2(400.0, 80.0);
 const RESTART_MAIN = new Vector2(400.0, 110.0);
@@ -65,6 +68,7 @@ export class HeartsPanel extends Control {
     this.note = '';     // пояснение вместо обычного (msgid; '' — по предложению)
     this.skip = false;  // кнопка «Пропустить уровень» есть
     this.shop = false;  // магазин с сердцами есть: «КУПИТЬ СЕРДЦА» при AD / NO_AD (shop_offered)
+    this.stock = 0;     // сессия 57: купленных сердец (подпись STOCK), задаёт Game — set_stock
   }
 
   _ready() {
@@ -154,7 +158,7 @@ export class HeartsPanel extends Control {
     switch (o) {
       case Offer.AD: return 'Посмотри рекламу и продолжи с того же места'; // msgid
       case Offer.FREE: return 'Держи ещё одно сердце и продолжай с того же места'; // msgid
-      case Offer.STOCK: return 'Возьми сердце из запаса и продолжай с того же места'; // msgid
+      case Offer.STOCK: return 'Продолжай с того же места на купленных сердцах'; // msgid (сессия 57)
       case Offer.NO_AD: return 'Реклама сейчас недоступна. Начни заново — с полными сердцами'; // msgid
     }
     return 'Продолжений на этом уровне больше нет. Начни заново — с полными сердцами'; // msgid
@@ -184,6 +188,12 @@ export class HeartsPanel extends Control {
   set_offer(as_offer) { this.offer = as_offer; this._sync(); }
   set_skip(on) { this.skip = !!on; this._sync(); }
   set_shop(on) { this.shop = !!on; this._sync(); }
+  set_stock(n) {
+    n = Math.max(0, Math.trunc(n) || 0);
+    if (n === this.stock) return;
+    this.stock = n;
+    if (this.is_node_ready()) this._update_texts();
+  }
   buy_shown() { return HeartsPanel.shop_offered(this.shop, this.offer); }
   set_note(msgid) { this.note = msgid; this._sync(); }
   set_busy(on) { this.busy = !!on; this._sync(); }
@@ -211,7 +221,7 @@ export class HeartsPanel extends Control {
     const title = tr('СЕРДЦА ЗАКОНЧИЛИСЬ');
     this.title_label.text = title;
     this.title_label.add_theme_font_size_override('font_size', SettingsPanel.title_size(this.title_label.get_theme_font('font'), title));
-    this.continue_button.subtitle = tr('+1 СЕРДЦЕ');
+    this.continue_button.subtitle = this.offer === Offer.STOCK ? fmt(tr(STOCK_SUB), this.stock) : tr('+1 СЕРДЦЕ');
     this.text_label.text = tr(this.note !== '' ? this.note : HeartsPanel.offer_text(this.offer));
   }
 

@@ -210,7 +210,24 @@ function draw_rr(p, style, cr, ring, inner, ic, oc, detail, skew, fill_center) {
   }
 }
 
-export function stylebox_piece(sb, rect) {
+// Сессия 57 (жалоба «рваная, шероховатая обводка у КУПЛЕНО»; в Godot этого нет):
+//  - px — сколько единиц игры в пикселе экрана (Renderer._geometry: масштаб окна × масштаб узла; 0 — не учитывать).
+//    Сглаживание — не уже 1 px экрана: anti_aliasing_size — в единицах игры, на окне 440 px (масштаб 0,61) край был
+//    0,6 px, то есть почти без сглаживания. Но не шире самой тонкой рамки — иначе кольца сглаживания выворачиваются.
+//  - Скругление — столько отрезков на четверть, чтобы хорда отходила от дуги на экране не больше SAG_PX (не меньше
+//    corner_detail, не больше DETAIL_MAX): на телефоне (масштаб 1,5) пилюля радиусом 63 px из 8 отрезков — с гранями.
+//  - Внешнее кольцо сглаживания рамки было вывернуто (непрозрачное снаружи, прозрачное внутри — не как в Godot):
+//    жёсткий край снаружи и светлая полоска внутри рамки. Теперь цвета — как в style_box_flat.cpp.
+//  - Радиусы колец — от самого прямоугольника (style), а не от сжатого на aa border_style_rect, как в Godot: там центры
+//    скруглений уходят внутрь на aa, уголки на 45° — внутрь на 0,41·aa, а пилюля (радиус = половина высоты) получает
+//    острые «носики» слева и справа. От style кольца — точные параллельные контуры: толщина и край ровные.
+const SAG_PX = 0.1, DETAIL_MAX = 32;
+export function corner_detail_for(base, radius_px) {
+  if (!(radius_px > SAG_PX)) return base;
+  const need = Math.ceil((Math.PI / 4) / Math.acos(1 - SAG_PX / radius_px));
+  return Math.max(base, Math.min(DETAIL_MAX, need));
+}
+export function stylebox_piece(sb, rect, px = 0) {
   const p = new Piece(null);
   const bw = [sb.border_width_left, sb.border_width_top, sb.border_width_right, sb.border_width_bottom];
   const draw_border = bw[0] > 0 || bw[1] > 0 || bw[2] > 0 || bw[3] > 0;
@@ -222,7 +239,11 @@ export function stylebox_piece(sb, rect) {
   const skew = sb.skew || { x: 0, y: 0 };
   const rounded = cr[0] > 0 || cr[1] > 0 || cr[2] > 0 || cr[3] > 0;
   const aa_on = (rounded || Math.abs(skew.x) > 1e-5 || Math.abs(skew.y) > 1e-5) && sb.anti_aliasing;
-  const aa = sb.anti_aliasing_size;
+  let aa = sb.anti_aliasing_size;
+  if (px > 0 && Number.isFinite(px) && px > aa) {
+    aa = px;
+    if (draw_border) for (let i = 0; i < 4; i++) if (bw[i] > 0) aa = Math.min(aa, Math.max(sb.anti_aliasing_size, bw[i]));
+  }
   const blend_on = sb.border_blend && draw_border;
   const bc = sb.border_color, bg = sb.bg_color;
   const bc_a = { r: bc.r, g: bc.g, b: bc.b, a: 0 };
@@ -238,13 +259,9 @@ export function stylebox_piece(sb, rect) {
   adapt_values(0, 1, ac, cr, width, width - ab[2], width - ab[0]);
   adapt_values(3, 2, ac, cr, width, width - ab[2], width - ab[0]);
   const infill = grow_ind(style, -ab[0], -ab[1], -ab[2], -ab[3]);
-  let bsr = style;
-  if (aa_on) {
-    const g = [0, 0, 0, 0];
-    for (let i = 0; i < 4; i++) if (bw[i] > 0) g[i] = -aa;
-    bsr = grow_ind(bsr, g[0], g[1], g[2], g[3]);
-  }
-  const det = sb.corner_detail;
+  // border_style_rect из Godot (style, сжатый на aa) не нужен: радиусы колец — от style (см. выше, сессия 57).
+  let det = sb.corner_detail;
+  if (px > 0 && Number.isFinite(px) && rounded) det = corner_detail_for(det, (Math.max(ac[0], ac[1], ac[2], ac[3]) + (draw_shadow ? sb.shadow_size : 0)) / px);
   if (draw_shadow) {
     const so = sb.shadow_offset, sc = sb.shadow_color, ss = sb.shadow_size;
     const sin = R(style.x + so.x, style.y + so.y, style.w, style.h);
@@ -253,8 +270,8 @@ export function stylebox_piece(sb, rect) {
     draw_rr(p, sin, ac, sr, sin, sc, sct, det, skew, false);
     if (sb.draw_center) draw_rr(p, sin, ac, sin, sin, sc, sc, det, skew, true);
   }
-  if (draw_border && !aa_on) draw_rr(p, bsr, ac, bsr, infill, bc_inner, bc, det, skew, false);
-  if (sb.draw_center && (!aa_on || blend_on)) draw_rr(p, bsr, ac, infill, infill, bg, bg, det, skew, true);
+  if (draw_border && !aa_on) draw_rr(p, style, ac, style, infill, bc_inner, bc, det, skew, false);
+  if (sb.draw_center && (!aa_on || blend_on)) draw_rr(p, style, ac, infill, infill, bg, bg, det, skew, true);
   if (aa_on) {
     const abw = [0, 0, 0, 0], abh = [0, 0, 0, 0], afw = [0, 0, 0, 0], afh = [0, 0, 0, 0];
     for (let i = 0; i < 4; i++) {
@@ -263,17 +280,18 @@ export function stylebox_piece(sb, rect) {
     if (sb.draw_center) {
       const tr = grow_ind(infill, afh[0], afh[1], afh[2], afh[3]);
       const co = grow_ind(tr, -afw[0], -afw[1], -afw[2], -afw[3]);
-      if (!blend_on) draw_rr(p, bsr, ac, co, co, bg, bg, det, skew, true);
-      if (!blend_on || !draw_border) draw_rr(p, bsr, ac, tr, co, bg, { r: bg.r, g: bg.g, b: bg.b, a: 0 }, det, skew, false);
+      if (!blend_on) draw_rr(p, style, ac, co, co, bg, bg, det, skew, true);
+      if (!blend_on || !draw_border) draw_rr(p, style, ac, tr, co, bg, { r: bg.r, g: bg.g, b: bg.b, a: 0 }, det, skew, false);
     }
     if (draw_border) {
       const ico = grow_ind(infill, abh[0], abh[1], abh[2], abh[3]);
       const itr = grow_ind(ico, -abw[0], -abw[1], -abw[2], -abw[3]);
       const str = grow_ind(style, abh[0], abh[1], abh[2], abh[3]);
       const sco = grow_ind(str, -abw[0], -abw[1], -abw[2], -abw[3]);
-      draw_rr(p, bsr, ac, sco, ico, bc, bc_inner, det, skew, false);
-      if (!blend_on) draw_rr(p, bsr, ac, ico, itr, bc_blend, bc, det, skew, false);
-      draw_rr(p, bsr, ac, str, sco, bc_a, bc, det, skew, false);
+      // Цвета — как в Godot: (внутренний, внешний) край кольца; внешнее сглаживание — от цвета рамки к прозрачному наружу.
+      draw_rr(p, style, ac, sco, blend_on ? infill : ico, bc_inner, bc, det, skew, false);
+      if (!blend_on) draw_rr(p, style, ac, ico, itr, bc_blend, bc, det, skew, false);
+      draw_rr(p, style, ac, str, sco, bc, bc_a, det, skew, false);
     }
   }
   // UV: относительно style_rect, расширенного на aa (как в Godot).

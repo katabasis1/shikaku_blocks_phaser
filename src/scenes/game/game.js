@@ -97,6 +97,7 @@ export class Game extends Control {
     this.paused = false;
     // Ошибочный ход (20.1a): {block, slot, rect, dead}; null — нет.
     this._mistake = null;
+    this._losing = false; // сессия 57: lose_heart списывает купленное (см. _on_stock_changed)
     // Номер запуска уровня: ответы рекламы от прежнего запуска игнорируются.
     this.session = 0;
     this.landscape = GameLayout.last_landscape;
@@ -319,6 +320,7 @@ export class Game extends Control {
     const rec = GameState.attempt_of(this.attempt_key());
     if (!rec) return [];
     this.hearts.restore(rec);
+    this.hearts.sync_stock(GameState.stock_left('revives')); // сессия 57: жил на купленных, а их уже нет — сердца кончились
     this.hints.used = rec.hints;
     const field = rec.sig === this.level_sig() ? rec.moves : [];
     let dirty = field.length !== rec.moves.length; // подпись не та — старые ходы стираются из записи
@@ -453,15 +455,30 @@ export class Game extends Control {
       this.header.show_values(this.level, this.hud_score(), this.daily_mode ? tr('ЗАДАЧА ДНЯ') : '');
     }
     this.remaining_label.text = fmt(tr('Осталось блоков: %d'), this.tray.remaining_count());
-    this.hearts_bar.show_hearts(this.hearts.left, this.hearts.max_hearts);
     this.update_heart_stock();
     this.update_hint_badge();
   }
 
   // Купленные сердца (сессия 51): «+N» справа сверху от сердец (HeartsBar.show_stock). На уровне без сердец полоса пуста.
+  // Сессия 57: полоса — все жизни попытки (heart_view): сердец и «+N» сразу. Жизней не убыло, а «+N» меньше — купленные
+  // перешли в сердца (продолжил за купленное, купил при неполной полосе): без сгорания и «пуфа» (show_stock quiet).
   update_heart_stock() {
-    this.hearts_bar.stock_room = this.heart_stock_room();
-    this.hearts_bar.show_stock(GameState.stock_left('revives'));
+    const hb = this.hearts_bar;
+    hb.stock_room = this.heart_stock_room();
+    const [n, plus] = this.heart_view();
+    const quiet = n + plus >= hb.left + hb.stock;
+    hb.show_hearts(n, this.hearts.max_hearts);
+    hb.show_stock(plus, quiet);
+  }
+
+  // Сессия 57: что видно в полосе — [сердец, «+N»]. Все жизни попытки — бесплатные (Hearts.left) и купленные (запас
+  // 'revives'): до max_hearts — сердцами, остальное — «+N». Купил 5, когда сердца кончились, продолжил — 3 сердца и «+2»
+  // (не 1 и «+4»); ошибка гасит «+N», потом сердца справа налево. Сердца кончились — пустая полоса и «+N» запаса.
+  heart_view() {
+    const h = this.hearts, stock = GameState.stock_left('revives');
+    if (!h.is_limited() || h.is_out()) return [h.left, stock];
+    const all = h.left + stock, n = Math.min(all, h.max_hearts);
+    return [n, all - n];
   }
 
   // Сессия 52: место «+N» справа — px от левого края полосы сердец (она первая в полосе действий) до кнопки
@@ -679,7 +696,10 @@ export class Game extends Control {
   lose_heart() {
     const from_stock = this.hearts.is_limited() && !this.hearts.is_out() && GameState.stock_left('revives') > 0;
     this.hearts.lose(from_stock);
+    this._losing = true; // сессия 57: shop_changed от списания — окно сердец откроет ход (flush_mistake), не _on_stock_changed
     if (from_stock) GameState.spend_stock('revives');
+    this._losing = false;
+    this.hearts.sync_stock(GameState.stock_left('revives')); // сессия 57: жил на купленных — последнее сгорело, сердца кончились
     this.save_attempt();
     Analytics.run_dead_end();
     if (this.hearts.is_limited()) {
@@ -754,6 +774,7 @@ export class Game extends Control {
 
   open_hearts_panel() {
     YSDK.gameplay_stop();
+    this.hearts_panel.set_stock(GameState.stock_left('revives')); // сессия 57: подпись STOCK — «СЕРДЕЦ: N»
     this.hearts_panel.open(this.hearts_offer(), this.hearts.max_hearts, this.can_offer_skip(), this.can_offer_shop());
   }
 
@@ -777,9 +798,18 @@ export class Game extends Control {
   // или кончились — предложение окна по новому запасу (STOCK / AD …), пояснение прежнего предложения — убрать.
   _on_stock_changed() {
     if (!this.level_data.pieces) return;
+    // Сессия 57: жил на купленных (Hearts.on_stock), а их не стало не ошибкой (облако) — сердца кончились: окно.
+    const was_out = this.hearts.is_out();
+    if (!this._losing) this.hearts.sync_stock(GameState.stock_left('revives'));
     this.update_hint_badge();
     this.update_heart_stock();
+    if (!was_out && this.hearts.is_out() && !this.finished && this._mistake == null) {
+      this.save_attempt();
+      this._on_hearts_out();
+      return;
+    }
     const hp = this.hearts_panel;
+    hp.set_stock(GameState.stock_left('revives'));
     if (!hp.visible || hp.busy || this._revive_pending || this.finished || !this.hearts.is_out()) return;
     const o = this.hearts_offer();
     if (o === hp.offer) return;
@@ -884,11 +914,15 @@ export class Game extends Control {
   }
 
   // Возрождение: +1 сердце, поле как есть; звёзд за уровень — 1. Метрика — revive (rewarded / free, 20.1e).
-  // how = 'stock' (21.7) — сердце из купленного запаса: единица списывается только при удачном возрождении.
+  // how = 'stock' (21.7) — за купленные. Сессия 57: запас не списывается и в бесплатные не переносится — попытка
+  // живёт на нём (Hearts.try_revive_stock, on_stock): купленные сгорают только от ошибок, несгоревшие — на следующие
+  // уровни. В полосе — все жизни (heart_view): купил 5 — 3 сердца и «+2».
   revive(free = false, how = '') {
     if (how === 'stock' && GameState.stock_left('revives') <= 0) return false;
-    if (this.finished || !this.hearts.try_revive(YSDK.revive_max(), free, YSDK.revive_free_on_fail())) return false;
-    if (how === 'stock') GameState.spend_stock('revives');
+    if (this.finished) return false;
+    const ok = how === 'stock' ? this.hearts.try_revive_stock(YSDK.revive_max())
+      : this.hearts.try_revive(YSDK.revive_max(), free, YSDK.revive_free_on_fail());
+    if (!ok) return false;
     this.save_attempt();
     Analytics.run_revive(how !== '' ? how : free ? 'free' : 'rewarded');
     this.toast.dismiss();
@@ -1155,8 +1189,9 @@ export class Game extends Control {
   }
 
   // Пауза или магазин закрыты. Сердца кончились, пока пауза была открыта, — окно сердец. Сессия 55: магазин открыт из
-  // окна сердец («КУПИТЬ СЕРДЦА») и сердца куплены — сразу продолжить за купленное (+1 сердце, «+N» на одно меньше),
-  // без второго окна «возьми из запаса»; не купил (или продолжений больше нет) — снова окно сердец.
+  // окна сердец («КУПИТЬ СЕРДЦА») и сердца куплены — сразу продолжить за купленное (сессия 57: запас не списывается,
+  // попытка живёт на нём — купил 5: 3 сердца и «+2»), без второго окна «возьми из запаса»;
+  // не купил (или продолжений больше нет) — снова окно сердец.
   _on_resume() {
     this.paused = false;
     const from_hearts = this._shop_from_hearts;

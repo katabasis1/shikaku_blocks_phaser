@@ -275,6 +275,7 @@ export const GameState = {
     if (!isDict(raw)) return null;
     const n = (v) => (isNum(v) ? Math.max(0, gdInt(v)) : 0);
     return { left: n(raw.left), mistakes: n(raw.mistakes), revives: n(raw.revives), free_used: raw.free_used === true,
+      on_stock: raw.on_stock === true, // сессия 57: попытка продолжена за купленное (Hearts.on_stock)
       hints: n(raw.hints), moves: GameState._moves_from_save(raw.moves),
       sig: typeof raw.sig === 'string' && raw.sig.length <= GameState.ATTEMPT_SIG_MAX ? raw.sig : '' };
   },

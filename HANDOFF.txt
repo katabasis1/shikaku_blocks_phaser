@@ -49,7 +49,9 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
 - Снимки интерфейса глазами:  ENTRY=tools/promo/entry.js OUT_DIR=dist_promo bun tools/build.mjs --debug
   node tools/ui_shot.mjs --lang ru,de --fmt phone,desktop [--mode pause] --out /files/pod/phaser_port/qa/<тема>
   (--mode hearts — купленные сердца «+N» на уровне; --mode hearts_fit — замер, влезает ли «+N»: блоков 1…20 × запас
-  до +100, итог «FIT ВСЕГО ok N, bad M», снимок самого тесного случая; ~12 с на язык и формат)
+  до +100, итог «FIT ВСЕГО ok N, bad M», снимок самого тесного случая; ~12 с на язык и формат; --mode owned — магазин
+  на уровне с «КУПЛЕНО», в консоль — где рамка на снимке; --fmt mini — окно 440×794, масштаб 0,61). Ровность рамки:
+  python3 tools/ring_measure.py СНИМОК cx cy w h масштаб (σ толщины и края, px; сессия 57: ≤ 0,05 на mini/ПК/телефоне)
 - Промо-скриншоты: (сборка dist_promo, как выше)
   node tools/promo/run.mjs shots --lang de,it --fmt phone,desktop --out /files/pod/phaser_port/promo/shots
 - Промо-видео (по одному ролику, сразу в Pod promo/video/, готовые пропускает; лог — promo/video/meta/pipeline.log):
@@ -104,11 +106,18 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
   открывает окно магазина поверх уровня (Метрика shop: hearts_out); закрыл — если запас есть, уровень продолжается сам
   (Game._on_resume -> revive(false, 'stock')), иначе снова окно сердец. 7 переводов (port_texts.js). Тесты: game_shop §2, menu (блок
   «обучение»), hearts_stock §11 (105). Снимки — ui_shot --mode hearts_out, qa/hearts_out_s56 (es ужимается до 28).
-- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-28_shop_after_tutorial.zip (сессия 56;
-  smoke обеих сборок и pay_e2e 49/49 — и на распакованном архиве).
-- GitHub main 2f33988 = состояние сессии 50. Для сессий 51–56 — патч против 2f33988:
-  /files/pod/patches/shop_after_tutorial_buy_hearts_vs_github_main_2f33988_2026-12-28.patch (включает и патч сессии 54).
-  Архивы и патчи сессий до 51 были в старых Pod и пропали — они уже в GitHub и не нужны.
+- Сессия 57: (1) «продолжить» за купленные сердца запас не списывает — попытка живёт на нём (Hearts.try_revive_stock,
+  on_stock; полоса — все жизни, Game.heart_view): купил 5, когда сердца кончились, — 3 сердца и «+2»; прошёл без
+  ошибок — на следующем 3 и «+5» (раньше одно купленное пропадало). Тест hearts_stock. (2) Рамки StyleBoxFlat
+  (render_geom.js stylebox_piece): сглаживание — 1 px экрана (не шире рамки), отрезков скругления — по радиусу на экране,
+  внешнее кольцо сглаживания больше не вывернуто, радиусы колец от style; render.js _geometry пересобирает при смене
+  масштаба (>12 %). Тест stylebox_aa. Снимки — qa/owned_s57. (3) Окно «Сердца закончились» за купленные (STOCK): подпись
+  «СЕРДЕЦ: N» (HeartsPanel.set_stock, задаёт Game) вместо «+1 СЕРДЦЕ», пояснение «Продолжай с того же места на купленных
+  сердцах»; 7 переводов (port_texts.js). Тесты hearts_panel, shop; снимки ui_shot --mode hearts_out (out_stock), qa/hearts_stock_s57.
+- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-28_hearts_and_ring.zip (сессия 57;
+  smoke и pay_e2e 49/49).
+- GitHub main 63347cb = состояние сессии 56 (снимок source/shikaku_blocks_phaser-main_2026-12-28_63347cb.zip). Для
+  сессии 57 — патч против 63347cb: /files/pod/patches/hearts_ring_vs_github_main_2026-12-28.patch.
 - GitHub (katabasis1/shikaku_blocks_phaser) ОТСТАЁТ от Pod, пока пользователь не применит патч. Источник правды — Pod.
 - Godot-версия не поддерживается: docs/GODOT_LEGACY.txt.
 

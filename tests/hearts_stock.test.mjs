@@ -195,13 +195,19 @@ click(panel.rows.get('hearts_5').price);
 Shop.on_purchase({ id: 'hearts_5', ok: true, token: 'hs2' });
 run(1.0);
 click(panel.done_button);
-check(label.visible && label.text === '+5' && hb._beat_from < 0.0, `купил при одном сердце — «+5», последнее не бьётся (${hb._beat_from})`);
-fits('портрет, «+5» при одном сердце');
+// Сессия 57: в полосе все жизни — 1 бесплатное + 5 купленных = 6: 3 сердца и «+3» (Game.heart_view).
+check(label.visible && label.text === '+3' && hb.left === MAX && hb._beat_from < 0.0 && !hb.is_stock_burning(),
+  `купил при одном сердце — 3 сердца и «+3» (${hb.left}, «${label.text}»), последнее не бьётся (${hb._beat_from})`);
+fits('портрет, «+3» при одном сердце');
 sounds.length = 0;
 mistake();
-check(game.hearts.left === 1 && GameState.stock_left('revives') === 4 && label.text === '+4' && hb._beat_from < 0.0 && !sounds.includes(Audio.HEARTBEAT),
-  `ошибка при одном сердце и запасе — сгорело купленное (+4), сердце не бьётся`);
-for (let k = 0; k < 4; k++) mistake();
+check(game.hearts.left === 1 && GameState.stock_left('revives') === 4 && label.text === '+2' && hb.left === MAX && hb._beat_from < 0.0
+  && !sounds.includes(Audio.HEARTBEAT), `ошибка при одном сердце и запасе — сгорело купленное: 3 сердца и «+2», не бьётся`);
+{
+  const seen = [];
+  for (let k = 0; k < 4; k++) { mistake(); seen.push(`${hb.left}${label.visible ? label.text : ''}`); }
+  check(seen.join(' ') === '3+1 3 2 1', `дальше каждая ошибка гасит одну видимую жизнь: «+N», потом сердца (${seen.join(' ')})`);
+}
 check(GameState.stock_left('revives') === 0 && game.hearts.left === 1 && !label.visible && hb._beat_from >= 0.0 && sounds.includes(Audio.HEARTBEAT),
   'запас кончился — последнее бесплатное снова бьётся');
 
@@ -217,19 +223,25 @@ check(game.hearts.is_out() && game.hearts_panel.visible && game.hearts_panel.off
 game.hearts_panel.close(); tick();
 GameState.add_stock('revives', 5, 'hs-menu');
 game.start_level(lvl); run(0.5);
-check(game.hearts.is_out() && game.hearts_panel.visible && game.hearts_panel.offer === HeartsPanel.Offer.STOCK && label.text === '+5',
-  `вернулся с запасом — окно предлагает купленное (${game.hearts_panel.offer}), «+5»`);
-game.hearts_panel.continue_pressed.emit(); run(1.0);
-check(!game.hearts_panel.visible && game.hearts.left === 1 && GameState.stock_left('revives') === 4 && label.text === '+4' && game.can_play(),
-  `продолжил: сердце 1, запас ${GameState.stock_left('revives')}, «${label.text}»`);
+check(game.hearts.is_out() && game.hearts_panel.visible && game.hearts_panel.offer === HeartsPanel.Offer.STOCK && label.text === '+5' && hb.left === 0,
+  `вернулся с запасом — окно предлагает купленное (${game.hearts_panel.offer}), пустая полоса и «+5»`);
+// Сессия 57: продолжил — купленные не списываются и в бесплатные не переносятся (Hearts.on_stock); в полосе 5 жизней —
+// 3 сердца и «+2», купленные не «сгорают» (без раздувания и «пуфа»).
+sounds.length = 0;
+game.hearts_panel.continue_pressed.emit();
+check(hb.left === MAX && label.text === '+2' && !hb.is_stock_burning(), `продолжил — сразу 3 сердца и «+2» без сгорания (${hb.left}, «${label.text}»)`);
+run(1.0);
+check(!game.hearts_panel.visible && game.hearts.left === 0 && game.hearts.on_stock && GameState.stock_left('revives') === 5
+  && label.text === '+2' && hb.left === MAX && game.can_play() && !sounds.includes(Audio.PUFF),
+  `продолжил: бесплатных ${game.hearts.left}, запас ${GameState.stock_left('revives')} (цел), 3 сердца и «${label.text}», без «пуфа»`);
 mistake();
-check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.text === '+3', 'и дальше сперва горит купленное');
+check(game.hearts.left === 0 && GameState.stock_left('revives') === 4 && label.text === '+1' && hb.left === MAX, 'и дальше сперва гаснет «+N»');
 
 // ---------- 8. Место «+N»: длинный текст плашки — левее, потом мельче; альбом — до подсказки ----------
 {
   const fs_of = () => label.get_theme_font_size('font_size');
   const k = hb.heart_size() / HeartsBar.HEART, fs0 = Math.max(12, Math.round(HeartsBar.STOCK_FONT * k));
-  GameState.add_stock('revives', 7, 'hs-10'); game.update_hud(); run(1.0); // 3 + 7 = 10
+  GameState.add_stock('revives', 9, 'hs-10'); game.update_hud(); run(1.0); // на купленных: 4 + 9 = 13 — 3 сердца и «+10»
   check(label.text === '+10', `запас 10 — «${label.text}»`);
   fits('портрет, «+10»');
   const room0 = hb.stock_room, x0 = label.position.x;
@@ -276,11 +288,11 @@ check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.t
 // ---------- 9. «Меньше движения»: без роста и раздувания ----------
 {
   GameState.reduce_motion = true;
-  const n = GameState.stock_left('revives');
+  const n = GameState.stock_left('revives'), plus = game.heart_view()[1];
   mistake(false);
   let max_scale = 0;
   for (let i = 0; i < Math.ceil(ANIM / DT); i++) { tick(); max_scale = Math.max(max_scale, label.scale.x); }
-  check(GameState.stock_left('revives') === n - 1 && label.text === `+${n - 1}` && max_scale === 1.0, `«Меньше движения»: «+${n - 1}», масштаб не больше 1 (${max_scale})`);
+  check(GameState.stock_left('revives') === n - 1 && label.text === `+${plus - 1}` && max_scale === 1.0, `«Меньше движения»: «+${plus - 1}», масштаб не больше 1 (${max_scale})`);
   GameState.add_stock('revives', 5, 'hs-calm');
   game.update_hud(); tick();
   check(label.scale.x === 1.0 && label.modulate.a < 1.0, `покупка без роста — проявляется (масштаб ${label.scale.x}, α ${label.modulate.a.toFixed(2)})`);
@@ -303,7 +315,8 @@ check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.t
     check(GameState.stock_left('revives') === n && !label.visible, `ошибка на уровне без сердец — запас цел (${GameState.stock_left('revives')}/${n})`);
   } else check(true, 'тупикового хода нет');
   game.start_level(lvl); run(0.5);
-  check(game.hearts.is_limited() && label.visible && label.text === `+${n}`, `снова L${lvl}: «+${n}»`);
+  check(game.hearts.is_limited() && label.visible && GameState.stock_left('revives') === n && label.text === `+${game.heart_view()[1]}`,
+    `снова L${lvl}: «${label.text}», запас ${n}`);
 }
 
 // ---------- 11. Сессия 55: «КУПИТЬ СЕРДЦА» в окне «Сердца закончились» ----------
@@ -355,18 +368,19 @@ check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.t
   run(0.5);
   check(panel.visible && !hp.visible && GameState.stock_left('revives') === 5, 'купил в окне — окно магазина ещё открыто, запас 5');
   click(panel.done_button); run(1.0);
-  check(!panel.visible && !hp.visible && !game.paused && game.hearts.left === 1 && GameState.stock_left('revives') === 4
-    && label.visible && label.text === '+4' && game.can_play(),
-  `купил и закрыл — продолжил сам: сердце ${game.hearts.left}, запас ${GameState.stock_left('revives')}, «${label.text}», окна сердец нет`);
+  check(!panel.visible && !hp.visible && !game.paused && game.hearts.left === 0 && game.hearts.on_stock && GameState.stock_left('revives') === 5
+    && hb.left === MAX && label.visible && label.text === '+2' && game.can_play(),
+  `купил 5 и закрыл — продолжил сам: 3 сердца и «${label.text}» (запас ${GameState.stock_left('revives')}), окна сердец нет`);
   mistake();
-  check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.text === '+3', 'дальше сперва горит купленное');
+  check(game.hearts.left === 0 && GameState.stock_left('revives') === 4 && label.text === '+1', 'дальше сперва гаснет «+N»');
   // Запас пришёл из облака, пока окно открыто, — окно сразу предлагает купленное, кнопки покупки нет.
   fresh_out();
   check(hp.visible && bb.visible, 'снова кончились — окно с кнопкой покупки');
   GameState.add_stock('revives', 5, 'hs-cloud'); tick();
   check(hp.visible && hp.offer === O.STOCK && !bb.visible && label.text === '+5', `запас пришёл при открытом окне — STOCK (${HeartsPanel.OFFER_KEYS[hp.offer]}), «КУПИТЬ» скрыта`);
   hp.continue_pressed.emit(); run(1.0);
-  check(!hp.visible && game.hearts.left === 1 && GameState.stock_left('revives') === 4 && game.can_play(), 'продолжил за купленное из облака');
+  check(!hp.visible && game.hearts.on_stock && GameState.stock_left('revives') === 5 && label.text === '+2' && game.can_play(),
+    'продолжил за купленное из облака: 3 сердца и «+2»');
   // Магазин скрыт (прогресс снова на обучении) или в каталоге нет сердец — кнопки нет.
   fresh_out();
   GameState.level = 1; GameState.progress_changed.emit(); tick();
@@ -398,6 +412,56 @@ check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.t
     TranslationServer.set_locale(saved); tick();
   }
   hp.close(); tick();
+}
+
+// ---------- 12. Сессия 57: купленные не пропадают — купил 5, продолжил, без ошибок прошёл: дальше 3 + 5 ----------
+// Раньше продолжение переносило одно купленное в бесплатные сердца уровня (1 и «+4»); прошёл без ошибок — на новом
+// уровне бесплатных снова 3, а перенесённое пропадало: 3 и «+4» вместо 3 и «+5».
+{
+  const hp = game.hearts_panel;
+  while (GameState.spend_stock('revives')) { /* запас — в ноль */ }
+  GameState.clear_attempt(`l:${lvl}`);
+  game.start_level(lvl); run(0.5);
+  if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
+  run(0.3);
+  for (let k = 0; k < MAX && !game.hearts.is_out(); k++) mistake();
+  run(0.5);
+  check(game.hearts.is_out() && hp.visible && GameState.stock_left('revives') === 0, 'сердца кончились, запаса нет');
+  GameState.add_stock('revives', 5, 'hs-eco'); tick();
+  check(hp.offer === HeartsPanel.Offer.STOCK && hb.left === 0 && label.text === '+5', `купил 5 — окно предлагает купленное, пустая полоса и «${label.text}»`);
+  hp.continue_pressed.emit(); run(1.0);
+  check(!hp.visible && hb.left === MAX && label.text === '+2' && GameState.stock_left('revives') === 5, `продолжил — 3 сердца и «${label.text}», запас 5`);
+  // Ушёл и вернулся (попытка сохранена): всё так же живёт на купленных.
+  game.start_level(lvl); run(0.5);
+  check(!game.hearts.is_out() && game.hearts.on_stock && !hp.visible && hb.left === MAX && label.text === '+2' && game.can_play(),
+    `вернулся на уровень — 3 сердца и «${label.text}», окна нет`);
+  for (let i = 0; i < 60 && !game.finished; i++) {
+    const before = game.moves.length;
+    game.hints.give();
+    if (!game.finished && game.moves.length === before) { run(0.5); if (game.moves.length === before) break; }
+  }
+  check(game.finished && game.hearts.stars(game.hints.used) === 1, `прошёл без ошибок — продолжение было, звезда одна (${game.hearts.stars(game.hints.used)})`);
+  check(GameState.stock_left('revives') === 5, `уровень пройден — все 5 купленных на месте (${GameState.stock_left('revives')})`);
+  let next = lvl + 1;
+  for (; next < lvl + 10; next++) { GameState.clear_attempt(`l:${next}`); game.start_level(next); tick(); if (game.hearts.is_limited()) break; }
+  run(0.5);
+  if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
+  run(0.3);
+  check(game.hearts.left === MAX && !game.hearts.on_stock && GameState.stock_left('revives') === 5 && hb.left === MAX && label.text === '+5',
+    `следующий уровень (L${next}) — 3 бесплатных и «${label.text}»: 3 + 5`);
+  mistake();
+  check(game.hearts.left === MAX && GameState.stock_left('revives') === 4 && label.text === '+4', 'ошибка — сперва купленное: «+4»');
+  // Запас кончился не ошибкой (облако), пока жил на купленных, — сердца кончились, окно.
+  while (GameState.spend_stock('revives')) { /* в ноль */ }
+  for (let k = 0; k < MAX && !game.hearts.is_out(); k++) mistake();
+  run(0.5);
+  GameState.add_stock('revives', 2, 'hs-eco2'); tick();
+  hp.continue_pressed.emit(); run(1.0);
+  check(game.hearts.on_stock && hb.left === 2 && !label.visible, `на 2 купленных — 2 сердца без «+N» (${hb.left})`);
+  GameState.shop_spent.revives += 2; GameState.shop_changed.emit(); run(0.5);
+  check(game.hearts.is_out() && !game.hearts.on_stock && hp.visible && !game.can_play(), 'купленные пропали из облака — сердца кончились, окно');
+  hp.close(); tick();
+  GameState.clear_attempt(`l:${next}`);
 }
 
 console.log(`hearts_stock: ok ${ok}, bad ${bad}`);

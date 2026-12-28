@@ -9,7 +9,7 @@ import { SceneTree } from '../src/gd/node.js';
 import { Window } from '../src/gd/scene.js';
 import { ThemeDB, HORIZONTAL_ALIGNMENT_LEFT } from '../src/gd/control.js';
 import { InputEventKey, KEY_ESCAPE } from '../src/gd/input.js';
-import { TranslationServer, tr } from '../src/core/i18n.js';
+import { TranslationServer, tr, fmt } from '../src/core/i18n.js';
 import { GameState } from '../src/autoload/game_state.js';
 import { Audio } from '../src/autoload/audio.js';
 import { HeartsPanel } from '../src/scenes/ui/hearts_panel.js';
@@ -120,6 +120,26 @@ for (const lang of ['en', 'tr', 'ru', 'es', 'pt', 'fr', 'de', 'it']) {
     check(lang === 'ru' ? tr(id) === id : tr(id) !== id, `${lang}: нет перевода «${id}»`);
   }
 }
+// Сессия 57: за купленные — подпись «СЕРДЕЦ: N» (N — запас, set_stock; продолжение его не списывает), не «+1 СЕРДЦЕ».
+panel.set_stock(5);
+panel.open(Offer.STOCK, 3);
+for (const lang of ['en', 'tr', 'ru', 'es', 'pt', 'fr', 'de', 'it']) {
+  TranslationServer.set_locale(lang);
+  await frames(2);
+  const sub = fmt(tr('СЕРДЕЦ: %d'), 5);
+  check(is(Offer.STOCK) && panel.continue_button.subtitle === sub && /5/.test(sub)
+    && (lang === 'ru' ? sub === 'СЕРДЕЦ: 5' : tr('СЕРДЕЦ: %d') !== 'СЕРДЕЦ: %d')
+    && (lang === 'ru' || tr(HeartsPanel.offer_text(Offer.STOCK)) !== HeartsPanel.offer_text(Offer.STOCK)),
+  `${lang}: STOCK — «${panel.continue_button.subtitle}», «${panel.text_label.text}»`);
+}
+TranslationServer.set_locale('ru');
+await frames(2);
+panel.set_stock(2);
+check(panel.continue_button.subtitle === 'СЕРДЕЦ: 2' && panel.text_label.text === 'Продолжай с того же места на купленных сердцах',
+  `запас сменился при открытом окне — подпись сразу (${panel.continue_button.subtitle})`);
+panel.set_offer(Offer.AD);
+check(panel.continue_button.subtitle === '+1 СЕРДЦЕ', `за рекламу — снова «+1 СЕРДЦЕ» (${panel.continue_button.subtitle})`);
+panel.set_stock(0);
 panel.close();
 check(!panel.visible && !panel.busy, 'close()');
 
