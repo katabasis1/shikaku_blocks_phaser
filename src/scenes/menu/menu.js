@@ -27,6 +27,7 @@ import { YSDK } from '../../autoload/ysdk.js';
 import { Analytics } from '../../autoload/analytics.js';
 import { Transition } from '../../autoload/transition.js';
 import { Desktop } from '../../scripts/desktop.js';
+import { Chapters } from '../../scripts/chapters.js';
 import { DailyChallenge } from '../../scripts/daily_challenge.js';
 import { GameLayout } from '../../scripts/game_layout.js';
 import { LabLevels } from '../../scripts/lab_levels.js';
@@ -203,8 +204,14 @@ export class Menu extends Control {
   _refresh() {
     this.play_button.subtitle = fmt(tr('УРОВЕНЬ %d'), GameState.level);
     this.daily_button.subtitle = this.daily_subtitle();
+    this.levels_button.subtitle = Menu.chapter_subtitle(GameState.level);
     this.score_label.text = HudHeader.format_score(GameState.total_score);
     this._layout_score();
+  }
+
+  // Вторая строка «УРОВНЕЙ» (22.4, сессия 59): прогресс главы текущего уровня — «ГЛАВА 1 · 12/60».
+  static chapter_subtitle(level) {
+    return fmt(tr(Chapters.PROGRESS), Chapters.number_of(level), Chapters.done_in(level), Chapters.length_of(level));
   }
 
   // Вторая строка «ЗАДАЧИ ДНЯ»: живая серия, сегодня пройдена — «· ГОТОВО», можно спасти — «СЕРИЯ N · СПАСТИ».

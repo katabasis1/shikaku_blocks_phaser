@@ -530,6 +530,19 @@ const scene_at = (lvl) => {
   check(runs.length >= 1 && runs[0][0] === 'restart' && /^\d+\/\d+$/.test(runs[0][1].hearts || ''), `«Заново»: итог попытки ${JSON.stringify(runs[0])}`);
 }
 
+// --- 22.4 (сессия 59): победа на 10-м уровне — второй, золотой залп конфетти (crown), на 11-м — нет.
+{
+  const seen = [];
+  const orig = game.win_backdrop.play;
+  game.win_backdrop.play = function (c, s, crown = false) { seen.push(crown); return orig.call(this, c, s, crown); };
+  for (const lvl of [10, 11]) {
+    game.start_level(lvl); tick();
+    if (solve_with_hints(lvl)) run(game.win_at + 0.2);
+  }
+  game.win_backdrop.play = orig;
+  check(seen.join(',') === 'true,false', `корона на победе: ${seen.join(',')}`);
+}
+
 game.queue_free();
 run(2 * DT);
 console.log(`game: ok ${ok}, bad ${bad}`);

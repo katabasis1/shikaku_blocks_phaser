@@ -12,6 +12,9 @@
 // тянуть (на сенсорном экране тянет сам ScrollContainer). «Меньше движения»: кольцо не расходится, закрытый не
 // вздрагивает. Главы (19.5c): перед первым уровнем главы дорога длиннее на CHAPTER_GAP, посреди зазора — плашка
 // «ГЛАВА N · НАЗВАНИЕ» цвета темы главы (у главы 1 — под уровнем 1); плашка закрытой главы — полупрозрачная.
+// 22.4 (сессия 59, только порт): у каждого Chapters.CROWN_EVERY-го уровня (10, 20, …) над кружком — корона
+// (_draw_crown): картинка из атласа — crown у открытых, бледная crown_locked у закрытых (цель впереди видна).
+// Сессия 60: нарисованная кодом корона заменена рисунком в стиле звезды (art/icons/crown*.png, 166×128).
 // Отличия от GDScript: State — объект-перечисление; visible_range возвращает {x: нижний, y: верхний} (Vector2i);
 // stars / skipped — Map (как GameState.level_stars / level_skipped); draw_style_box запоминает стиль по ссылке,
 // поэтому у тени, губы и лица плашки — свои StyleBoxFlat на каждую плашку (_banner_boxes).
@@ -74,6 +77,10 @@ const HOVER_SCALE = 1.06;
 const TAP_SLOP = 24.0, HIT_PAD = 8.0;
 // Закрытый уровень вздрагивает: время, размах.
 const SHAKE_TIME = 0.35, SHAKE_PX = 9.0;
+// Корона (22.4) — картинка 166×128 (art/icons/crown.png, crown_locked.png): ширина d·CROWN_W_K, высота по
+// CROWN_ASPECT; верх — на d·CROWN_TOP_K выше центра кружка, низ садится на кружок и не задевает цифру; верх не
+// доходит до звёзд кружка выше (STEP 150; тест map). Тень — та же картинка цветом Palette.SHADE, ниже на d·CROWN_SHADOW_K.
+const CROWN_W_K = 0.6, CROWN_ASPECT = 128.0 / 166.0, CROWN_TOP_K = 0.66, CROWN_SHADOW_K = 0.03;
 
 const _tex = new Map();
 const icon = (name) => {
@@ -100,6 +107,7 @@ export class MapPath extends Control {
   static STAR_LIFT = STAR_LIFT; static STAR_DROP = STAR_DROP; static PULSE_GROW = PULSE_GROW; static PULSE_TIME = PULSE_TIME;
   static PULSE_W = PULSE_W; static PULSE_ALPHA = PULSE_ALPHA; static HOVER_SCALE = HOVER_SCALE; static TAP_SLOP = TAP_SLOP;
   static HIT_PAD = HIT_PAD; static SHAKE_TIME = SHAKE_TIME; static SHAKE_PX = SHAKE_PX;
+  static CROWN_W_K = CROWN_W_K; static CROWN_ASPECT = CROWN_ASPECT; static CROWN_TOP_K = CROWN_TOP_K;
   static get FONT() { return _font || (_font = preload('res://assets/fonts/nunito_black.ttf')); }
   static get STAR_ON() { return icon('star'); }
   static get STAR_OFF() { return icon('star_empty'); }
@@ -107,6 +115,8 @@ export class MapPath extends Control {
   static get PASSED_TEX() { return PASSED_NAMES.map((n) => icon('node_' + n)); }
   static get LOCKED_TEX() { return icon('node_white'); }
   static get LOCK_TEX() { return icon('lock'); }
+  static get CROWN_TEX() { return icon('crown'); }
+  static get CROWN_LOCKED_TEX() { return icon('crown_locked'); }
 
   constructor() {
     super();
@@ -373,6 +383,7 @@ export class MapPath extends Control {
     if (st === State.LOCKED) {
       MapPath.draw_node_png(this, MapPath.LOCKED_TEX, c, d, LOCKED_ALPHA);
       this._draw_lock(c, d);
+      if (Chapters.has_crown(n)) this._draw_crown(c, d, true);
       return;
     }
     if (st === State.CURRENT && this.pulse > 0.0) {
@@ -383,6 +394,19 @@ export class MapPath extends Control {
     MapPath.draw_node_png(this, this.node_texture(n), c, d);
     this._draw_number(n, new Vector2(c.x, c.y - d * FACE_Y_K), d, col.darkened(0.45));
     if (st === State.PASSED) this._draw_stars(c, rad, this._stars_of(n));
+    if (Chapters.has_crown(n)) this._draw_crown(c, d, false);
+  }
+
+  // Прямоугольник короны над кружком с центром c и диаметром d (22.4).
+  static crown_rect(c, d, dy = 0.0) {
+    const w = d * CROWN_W_K, h = w * CROWN_ASPECT;
+    return new Rect2(c.x - w * 0.5, c.y - d * CROWN_TOP_K + dy, w, h);
+  }
+
+  // Корона уровня-«вызова» (22.4): мягкая тень и картинка (у закрытого уровня — бледная, без тени).
+  _draw_crown(c, d, locked) {
+    if (!locked) this.draw_texture_rect(MapPath.CROWN_TEX, MapPath.crown_rect(c, d, d * CROWN_SHADOW_K), false, Palette.SHADE);
+    this.draw_texture_rect(locked ? MapPath.CROWN_LOCKED_TEX : MapPath.CROWN_TEX, MapPath.crown_rect(c, d), false);
   }
 
   _draw_number(n, at, d, ink) {

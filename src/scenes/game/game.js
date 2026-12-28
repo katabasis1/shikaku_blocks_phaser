@@ -1019,7 +1019,9 @@ export class Game extends Control {
     else if (this.lab_mechanic !== '') this.win_panel.show_result(this.lab_index, stars, earned, GameState.total_score);
     else this.win_panel.show_result(this.level, stars, earned, GameState.total_score, gain, GameState.get_best(this.level));
     const fr = this._board_frame();
-    this.win_backdrop.play(fr.get_center(), fr.size);
+    // 22.4: коронный уровень основного пути — второй, золотой залп конфетти.
+    const crown = !this.daily_mode && this.lab_mechanic === '' && Chapters.has_crown(this.level);
+    this.win_backdrop.play(fr.get_center(), fr.size, crown);
     this.background.set_win(true);
   }
 

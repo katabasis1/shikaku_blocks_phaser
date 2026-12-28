@@ -2,6 +2,8 @@
 // раздел 11; стиль-кадр A3B_win; 13.5b) — лучи и мягкое свечение от центра поля (Rays, shaders/win_rays.gdshader)
 // и конфетти (Confetti). Узел game.tscn стоит сразу за Background — под Content (поле, HUD) и окном победы.
 // Game: play(центр поля) при показе победы, set_center(…) при смене раскладки, stop() при новом уровне.
+// 22.4 (сессия 59): коронный уровень (Chapters.has_crown) — через CROWN_DELAY с после первого залпа второй, золотой
+// (CROWN_COLORS; кусочков столько же — с учётом качества и «Меньше движения»), поверх первого.
 import { Control, ColorRect, MOUSE_FILTER_IGNORE, PRESET_FULL_RECT } from '../../gd/control.js';
 import { ShaderMaterial, preload } from '../../gd/resources.js';
 import { register_script } from '../../gd/scene.js';
@@ -11,7 +13,8 @@ import { Confetti } from '../../scripts/confetti.js';
 
 let _shader = null;
 // Проявление лучей и свечения, с; когда после play() стреляет конфетти, с.
-const FADE_IN = 0.4, CONFETTI_DELAY = 0.1;
+const FADE_IN = 0.4, CONFETTI_DELAY = 0.1, CROWN_DELAY = 0.45;
+const CROWN_COLORS = [Color.html('#FFC83D'), Color.html('#FFAE1F'), Color.html('#FFE08A'), Color.html('#FFF1B8')];
 // Лучи в кадре — для поля 520 px (клетка 80 на 6×6): радиус лучей растёт вместе с большей стороной поля, но не
 // меньше, чем в кадре. Свечение — по рамке поля: скруглённый прямоугольник на GLOW_MARGIN px шире её с каждой
 // стороны, при любом размере поля; край, скругление и сила — в шейдере (20.8, П7).
@@ -22,6 +25,7 @@ export class WinBackdrop extends Control {
   static get SHADER() { return _shader || (_shader = preload('res://shaders/win_rays.gdshader')); }
   static FADE_IN = FADE_IN; static CONFETTI_DELAY = CONFETTI_DELAY; static FRAME_BOARD = FRAME_BOARD;
   static RAYS_RADIUS = RAYS_RADIUS; static GLOW_MARGIN = GLOW_MARGIN;
+  static CROWN_DELAY = CROWN_DELAY; static CROWN_COLORS = CROWN_COLORS;
 
   constructor() {
     super();
@@ -46,7 +50,8 @@ export class WinBackdrop extends Control {
   }
 
   // Показать фон победы вокруг поля: center — середина рамки поля, board_size — её размер (px узла).
-  play(center, board_size) {
+  // crown — коронный уровень (второй, золотой залп).
+  play(center, board_size, crown = false) {
     if (this._tween && this._tween.is_valid()) this._tween.kill();
     this.set_center(center, board_size);
     this.show();
@@ -56,6 +61,7 @@ export class WinBackdrop extends Control {
     t.tween_property(this.rays, 'modulate:a', 1.0, FADE_IN);
     const c = center.clone();
     t.parallel().tween_callback(() => this.confetti.burst(c)).set_delay(CONFETTI_DELAY);
+    if (crown) t.parallel().tween_callback(() => this.confetti.burst(c, -1, CROWN_COLORS, true)).set_delay(CONFETTI_DELAY + CROWN_DELAY);
   }
 
   // Центр лучей и свечения (и размер под поле) — после смены раскладки во время победы.

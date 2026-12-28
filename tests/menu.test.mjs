@@ -111,7 +111,10 @@ check(pb.subtitle === fmt(tr('УРОВЕНЬ %d'), GameState.level) && GameState
   && pb.sub_caption.text === pb.subtitle && pb.caption.text === tr('ИГРАТЬ'), `«ИГРАТЬ»: «${pb.caption.text}» / «${pb.sub_caption.text}»`);
 check(db.caption.text === tr('ЗАДАЧА ДНЯ') && db.subtitle === fmt(tr('СЕРИЯ %d'), GameState.daily_current_streak())
   && db.sub_caption.visible && db.sub_caption.text === db.subtitle, `«ЗАДАЧА ДНЯ»: «${db.caption.text}» / «${db.sub_caption.text}»`);
-check(lb.caption.text === tr('УРОВНИ') && lb.subtitle === '' && !lb.sub_caption.visible
+// 22.4 (сессия 59): вторая строка «УРОВНЕЙ» — прогресс главы текущего уровня.
+check(lb.caption.text === tr('УРОВНИ') && lb.subtitle === Menu.chapter_subtitle(GameState.level)
+  && lb.subtitle === fmt(tr('ГЛАВА %d · %d/%d'), 1, GameState.level - 1, 60) && lb.sub_caption.visible
+  && lb.sub_caption.text === lb.subtitle
   && db.tone === Tone.LIGHT && lb.tone === Tone.LIGHT && pb.tone === Tone.GREEN, `«УРОВНИ»: тоны ${pb.tone}/${db.tone}/${lb.tone}`);
 check(Math.abs(c1 - PillButton.TWO_LINE_Y.x * fh) < 1.0 && Math.abs(c2 - PillButton.TWO_LINE_Y.y * fh) < 1.0, `«ИГРАТЬ»: центры строк ${c1} ${c2}`);
 check(menu.score_label.text === HudHeader.format_score(GameState.total_score) && GameState.total_score === 300, `счёт «${menu.score_label.text}»`);
@@ -191,7 +194,9 @@ menu.size = new Vector2(720, 1280);
     await frames(1);
     check(pb.sub_caption.text === fmt(tr('УРОВЕНЬ %d'), GameState.level) && pb.caption.text === tr('ИГРАТЬ'), `${loc}: «ИГРАТЬ» не переведена`);
     check(db.caption.text === tr('ЗАДАЧА ДНЯ') && lb.caption.text === tr('УРОВНИ'), `${loc}: «ЗАДАЧА ДНЯ» / «УРОВНИ» не переведены`);
-    for (const [btn, cap, sub] of [[pb, pb.caption.text, pb.subtitle], [db, db.caption.text, fmt(tr('СЕРИЯ %d · ГОТОВО'), 365)], [lb, lb.caption.text, '']]) {
+    check(lb.sub_caption.text === Menu.chapter_subtitle(GameState.level) && (loc === 'ru' || tr('ГЛАВА %d · %d/%d') !== 'ГЛАВА %d · %d/%d'),
+      `${loc}: прогресс главы «${lb.sub_caption.text}» не переведён`);
+    for (const [btn, cap, sub] of [[pb, pb.caption.text, pb.subtitle], [db, db.caption.text, fmt(tr('СЕРИЯ %d · ГОТОВО'), 365)], [lb, lb.caption.text, fmt(tr('ГЛАВА %d · %d/%d'), 12, 49, 50)]]) {
       const light = btn.tone === Tone.LIGHT;
       const bfs = btn.get_theme_font_size('font_size');
       const room = btn.size.x - 2.0 * PillButton.FIT_PAD_K * btn.size.y;
@@ -204,6 +209,10 @@ menu.size = new Vector2(720, 1280);
       }
     }
   }
+  TranslationServer.set_locale('en');
+  const subs = [13, 60, 61, 100, 101, 500, 501].map((l) => Menu.chapter_subtitle(l));
+  check(subs.join('|') === 'CHAPTER 1 · 12/60|CHAPTER 1 · 59/60|CHAPTER 2 · 0/40|CHAPTER 2 · 39/40|CHAPTER 3 · 0/50|CHAPTER 10 · 49/50|CHAPTER 11 · 0/50',
+    `прогресс главы: ${subs.join(' | ')}`);
   TranslationServer.set_locale(saved);
   await frames(1);
 }

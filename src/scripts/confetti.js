@@ -53,10 +53,11 @@ export class Confetti extends Control {
   }
 
   // Залп count кусочков из точки origin (координаты узла); count < 0 — default_count().
-  burst(origin, count = -1) {
+  // 22.4: colors — свой набор цветов (золотой залп коронного уровня), append — добавить к уже летящим.
+  burst(origin, count = -1, colors = null, append = false) {
     if (count < 0) count = this.default_count();
     if (_textures.length === 0) _textures = Confetti._make_textures();
-    this.parts = [];
+    if (!append) this.parts = [];
     for (let i = 0; i < count; i++) {
       const dot = randf() < DOT_SHARE;
       const soft = randf() < SOFT_SHARE;
@@ -64,7 +65,9 @@ export class Confetti extends Control {
       const sz = dot ? new Vector2(DOT * k, DOT * k) : new Vector2(STRIP.x * randf_range(SIZE_K.x, SIZE_K.y), STRIP.y * k);
       // Во все стороны, но больше вверх: угол от −180° до 0° (верх) и немного вниз по бокам.
       const a = randf_range(-PI * 1.08, PI * 0.08);
-      const color = i % 8 === 7 ? new Color(1, 1, 1, 1) : Palette.color_for(AREAS[Math.floor(randf() * AREAS.length)]).clone();
+      const color = i % 8 === 7 ? new Color(1, 1, 1, 1)
+        : colors ? colors[Math.floor(randf() * colors.length)].clone()
+        : Palette.color_for(AREAS[Math.floor(randf() * AREAS.length)]).clone();
       color.a = ALPHA;
       this.parts.push({
         pos: origin.clone(),

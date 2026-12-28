@@ -11,6 +11,11 @@ export const Chapters = {
   IDEAS: ['', 'Новое: длинные блоки 5 и 10', 'Новое: большой блок 12', 'Новое: препятствия', 'Новое: закреплённый блок',
     'Новое: цветные клетки', 'Новое: число «?»', 'Все новинки вперемешку', '', ''], // msgid
   HEAD: 'ГЛАВА %d · %s', // msgid
+  // 22.4 (сессия 59): прогресс главы в меню — «ГЛАВА 1 · 12/60» (пройдено в главе / уровней в главе).
+  PROGRESS: 'ГЛАВА %d · %d/%d', // msgid
+  // 22.4: каждый CROWN_EVERY-й уровень основного пути — «коронный» (в пачке это скачок сложности): корона на
+  // карте и второй залп конфетти при победе.
+  CROWN_EVERY: 10,
   THEMES: [
     { top: C('#4A36E0'), mid: C('#6A42E4'), bottom: C('#9A4CDB'), vignette: C('#140646'), deep: C('#34168F'), cool: C('#808CFF'), warm: C('#DA5CF0') },
     { top: C('#0555B7'), mid: C('#016CC3'), bottom: C('#0A8FD1'), vignette: C('#00192F'), deep: C('#003B66'), cool: C('#6597DE'), warm: C('#69AAFE') },
@@ -43,6 +48,16 @@ export const Chapters = {
     return total + 1 + idiv(level - total - 1, Chapters.LOOP_SPAN) * Chapters.LOOP_SPAN;
   },
   is_start(level) { return level >= 1 && Chapters.first_level(level) === level; },
+  // Уровней в главе уровня level: главы пачки неравные (1–60, 61–100, дальше по 50), после пачки — по LOOP_SPAN.
+  length_of(level) {
+    const total = LevelPack.count();
+    if (level > total) return Chapters.LOOP_SPAN;
+    const i = Chapters.index_of(Math.max(level, 1));
+    return (i + 1 < Chapters.FIRST.length ? Chapters.FIRST[i + 1] : total + 1) - Chapters.FIRST[i];
+  },
+  // Пройдено уровней в главе, если текущий (первый непройденный) — level: 0 … length_of(level) − 1.
+  done_in(level) { return Math.max(level, 1) - Chapters.first_level(level); },
+  has_crown(level) { return level >= Chapters.CROWN_EVERY && level % Chapters.CROWN_EVERY === 0; },
   starts_upto(level) {
     const total = LevelPack.count();
     let k = 0;

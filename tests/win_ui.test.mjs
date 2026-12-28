@@ -191,6 +191,7 @@ check(bd.confetti.is_active() && bd.confetti.parts.length === bd.confetti.defaul
 check(bd.confetti.parts.every((p) => p.pos.distance_to(center) < Confetti.SPEED.y * 0.07), "конфетти — из центра поля");
 await wait(WinBackdrop.FADE_IN);
 check(near(bd.rays.modulate.a, 1.0), `лучи проявились: ${bd.rays.modulate.a}`);
+check(bd.confetti.parts.length <= bd.confetti.default_count(), `обычный уровень — один залп: ${bd.confetti.parts.length}`);
 const up = bd.confetti.parts.filter((p) => p.vel.y < 0).length;
 check(up > 0, 'конфетти летят вверх');
 check(SceneTree.get_nodes_in_group('confetti').includes(bd.confetti), 'конфетти в группе confetti (FpsMeter)');
@@ -198,6 +199,19 @@ bd.confetti.queue_redraw();
 await tick();
 bd.stop();
 check(!bd.visible && !bd.confetti.is_active(), 'stop: фон и конфетти убраны');
+// 22.4 (сессия 59): коронный уровень — через CROWN_DELAY второй, золотой залп поверх первого.
+{
+  bd.play(center, board, true);
+  await wait(WinBackdrop.CONFETTI_DELAY + 0.05);
+  const first = bd.confetti.parts.length;
+  check(first === bd.confetti.default_count(), `корона: первый залп ${first}`);
+  await wait(WinBackdrop.CROWN_DELAY);
+  const gold = bd.confetti.parts.filter((p) => WinBackdrop.CROWN_COLORS.some((g) => g.is_equal_approx(p.color.withAlpha ? p.color.withAlpha(1) : p.color))).length;
+  check(bd.confetti.parts.length > first + bd.confetti.default_count() * 0.5 && gold > bd.confetti.default_count() * 0.5,
+    `корона: второй залп — кусочков ${bd.confetti.parts.length}, золотых ${gold}`);
+  bd.stop();
+  check(!bd.visible && !bd.confetti.is_active(), 'корона: stop убирает оба залпа');
+}
 // Кусочки гаснут сами: жизнь не дольше LIFE.y.
 bd.confetti.burst(center, 30);
 for (let i = 0; i < 240; i++) bd.confetti.step(1 / 60);

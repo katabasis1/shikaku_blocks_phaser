@@ -9,6 +9,8 @@
 // Сессия 51: --mode hearts — купленные сердца «+N» у сердец на уровне (см. hearts_shots ниже).
 // Сессия 53: --mode hearts_fit — подгонка «+N» под свободное место (сессия 52) настоящими шрифтами (см. hearts_fit ниже).
 // Сессия 56: --mode hearts_out — окно «Сердца закончились» с «КУПИТЬ СЕРДЦА» (сессия 55; см. hearts_out ниже).
+// Сессия 59: --mode map — 22.4: меню с прогрессом главы на «УРОВНЯХ» и карта с коронами у 10-х уровней (текущий L)
+// -> <fmt>_<lang>_map_L{menu,map}.png для L из --levels (по умолчанию 13,20,58).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -275,6 +277,23 @@ async function owned_shot(cdp, fmt, lang) {
       w: f(r.size.x), h: f(r.size.y) }); })()`);
   console.log(fmt, lang, 'owned', info);
 }
+async function map_shots(cdp, fmt, lang) {
+  for (const L of arg('levels', '13,20,58').split(',').map(Number)) {
+    await cdp.eval(`(() => { const S = window.__shikaku, G = S.GameState; G.choose_language(${JSON.stringify(lang)});
+      G.learn(0x7fffffff); G.level = ${L}; G.level_stars.clear();
+      for (let n = 1; n < ${L}; n++) G.level_stars.set(n, 1 + (n * 7) % 3);
+      S.SceneTree.change_scene_to_file('res://scenes/menu/menu.tscn'); })()`);
+    await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.levels_button', 60000);
+    await sleep(1800);
+    fs.writeFileSync(path.join(out, `${fmt}_${lang}_map_${L}menu.png`), await cdp.screenshot('png'));
+    const sub = await cdp.eval(`(() => { const b = window.__shikaku.SceneTree.current_scene.levels_button;
+      return JSON.stringify({ sub: b.sub_caption.text, visible: b.sub_caption.is_visible_in_tree() }); })()`);
+    await cdp.eval(`window.__shikaku.SceneTree.change_scene_to_file('res://scenes/map/level_map.tscn')`);
+    await sleep(2200);
+    fs.writeFileSync(path.join(out, `${fmt}_${lang}_map_${L}map.png`), await cdp.screenshot('png'));
+    console.log(fmt, lang, 'map', L, sub);
+  }
+}
 await new Promise((r) => srv.listen(8791, '127.0.0.1', r));
 const cdp = await launch({ port: 9231 });
 await cdp.init_page();
@@ -291,6 +310,7 @@ try {
       if (mode === 'hearts_fit') { await hearts_fit(cdp, fmt, lang); continue; }
       if (mode === 'hearts_out') { await hearts_out(cdp, fmt, lang); continue; }
       if (mode === 'owned') { await owned_shot(cdp, fmt, lang); continue; }
+      if (mode === 'map') { await map_shots(cdp, fmt, lang); continue; }
       // Свежий запуск открывает обучение (Game): для окна настроек — переход в меню, для паузы — пауза в игре.
       const scene_path = mode === 'pause' ? 'res://scenes/game/game.tscn' : 'res://scenes/menu/menu.tscn';
       await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});

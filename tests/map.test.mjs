@@ -78,6 +78,34 @@ check(map.score_label.text === HudHeader.format_score(GameState.total_score), `�
 check(path.level_at(path.node_pos(1).add(new Vector2(MapPath.NODE_D, 0))) === 0 && path.level_at(new Vector2(-50, -50)) === 0,
   'карта: касание мимо кружков не попадает в уровень');
 const S = MapPath.State;
+// 22.4 (сессия 59): корона у каждого 10-го уровня — золотая у пройденного 10-го, бледная у закрытого 20-го; у
+// остальных нет. Корона над кружком и не выше середины пути до кружка выше.
+{
+  const seen = [];
+  const orig = path._draw_crown;
+  path._draw_crown = function (c, d, locked) { seen.push([this === path ? 'ok' : 'x', locked]); return orig.call(this, c, d, locked); };
+  const crowned = (n) => { seen.length = 0; path._draw_node(n); return seen.slice(); };
+  const c10 = crowned(10), c20 = crowned(20), c11 = crowned(11), c12 = crowned(12);
+  check(path.state_of(10) === S.PASSED && path.state_of(20) === S.LOCKED && c10.length === 1 && c10[0][1] === false
+    && c20.length === 1 && c20[0][1] === true && c11.length === 0 && c12.length === 0,
+    `карта: короны 10 ${JSON.stringify(c10)}, 20 ${JSON.stringify(c20)}, 11 ${c11.length}, 12 ${c12.length}`);
+  path._draw_crown = orig;
+  const before = cmds(path).length;
+  check(before > 0, 'карта: рисование с коронами без ошибок');
+  // Сессия 60: корона — картинка. Над кружком, низ выше цифры, верх ниже звёзд кружка выше (звёзды висят под ним,
+  // STEP выше) с запасом 3 px; у кружка под курсором (HOVER_SCALE, ненадолго) — без запаса.
+  const at = path.node_pos(10), stars_above = -MapPath.STEP + MapPath.NODE_D * 0.5 + MapPath.STAR_DROP * MapPath.STAR_SIZE + MapPath.STAR_SIZE;
+  for (const d of [MapPath.NODE_D, MapPath.NODE_D * MapPath.HOVER_SCALE]) {
+    const r = MapPath.crown_rect(at, d), top = r.position.y - at.y, bottom = r.position.y + r.size.y - at.y;
+    check(Math.abs(r.position.x + r.size.x * 0.5 - at.x) < 0.01 && bottom < -d * 0.19 && bottom > -d * 0.5 && top > stars_above + (d === MapPath.NODE_D ? 3.0 : 0.0)
+      && approx(r.size.y / r.size.x, 128 / 166),
+      `карта: корона ${d.toFixed(0)} над кружком 10 (низ ${bottom.toFixed(1)}, верх ${top.toFixed(1)}, звёзды выше до ${stars_above.toFixed(1)})`);
+  }
+  check(MapPath.CROWN_TEX && MapPath.CROWN_LOCKED_TEX && MapPath.CROWN_TEX !== MapPath.CROWN_LOCKED_TEX, 'карта: картинки короны в атласе');
+  let only_tens = true;
+  for (let n = 1; n <= 1000; n++) only_tens = only_tens && Chapters.has_crown(n) === (n % 10 === 0);
+  check(only_tens && !Chapters.has_crown(0) && Chapters.CROWN_EVERY === 10, 'главы: корона ровно у 10, 20, 30, …');
+}
 check(path.state_of(11) === S.PASSED && path.state_of(12) === S.CURRENT && path.state_of(13) === S.LOCKED
   && path.diameter(12) === MapPath.CURRENT_D && path.diameter(11) === MapPath.NODE_D, 'карта: состояния 11 / 12 / 13');
 {
