@@ -2,8 +2,10 @@
 // Шины: Master -> destination, Music -> Master, SFX -> Master (GainNode; mute = 0).
 // Звуки — один спрайт public/assets/sfx.mp3 (+ sfx.json {имя:[start,dur]}); музыка — <audio> (music.webm/Opus или mp3)
 // через MediaElementSource в шину Music, грузится лениво (Audio.load_music после старта).
+// Сессия 58 (порт): вибрации нет — убрана целиком (рисунки HAPTICS, vibrate / vibrate_pattern, vibration_requested,
+// navigator.vibrate): на iOS её в браузере нет, на Android во фрейме Яндекс Игр не гарантирована (риск модерации).
 import { Signal } from '../core/signal.js';
-import { Time, OS } from '../core/env.js';
+import { Time } from '../core/env.js';
 import { GameState } from './game_state.js';
 
 const dbToLin = (db) => Math.pow(10, db / 20);
@@ -65,10 +67,8 @@ export const Audio = {
   DUCK: { Win: 2.4, Jingle: 1.3 },
   MUSIC_DUCK_IN: 0.15,
   MUSIC_RESTORE_TIME: 0.8,
-  HAPTICS: { Place: [20], Line: [20, 50, 45], Miss: [12, 70, 12], Error: [45, 70, 45], Win: [30, 60, 30, 60, 110], Star: [25] },
 
   requested: new Signal(), // (sound, pitch)
-  vibration_requested: new Signal(), // (pattern)
   requests: {},
   _last_pitch: {},
   _buffer: null, // AudioBuffer спрайта
@@ -127,7 +127,6 @@ export const Audio = {
     Audio.requests[sound] = (Audio.requests[sound] | 0) + 1;
     Audio._last_pitch[sound] = pitch;
     Audio.requested.emit(sound, pitch);
-    Audio.vibrate_pattern(Audio.HAPTICS[sound] || []);
     if (!GameState.sfx_on) return;
     const k = Audio._free_voice(sound);
     if (k < 0) { console.warn(`Audio: нет звука '${sound}'`); return; }
@@ -198,11 +197,4 @@ export const Audio = {
     return Audio.PLACE_SCALE[Math.min(step, Audio.PLACE_SCALE.length - 1)];
   },
   place_pitch(area, streak) { return Math.pow(2, Audio.place_semitones(area, streak) / 12); },
-  vibrate(duration_ms) { if (duration_ms > 0) Audio.vibrate_pattern([duration_ms]); },
-  vibrate_pattern(pattern) {
-    if (pattern.length === 0 || !GameState.vibration_on) return;
-    Audio.vibration_requested.emit(pattern);
-    if (!GameState.can_vibrate()) return;
-    if (OS.has_feature('web') && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { /* нет */ } }
-  },
 };

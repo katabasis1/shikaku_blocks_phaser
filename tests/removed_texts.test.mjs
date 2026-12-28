@@ -11,7 +11,7 @@ const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } r
 const here = path.dirname(fileURLToPath(import.meta.url));
 const removed = fs.readFileSync(path.join(here, '../tools/removed_texts.txt'), 'utf8').split('\n')
   .filter((l) => l.trim() !== '' && !l.startsWith('#'));
-check(removed.length === 22, `список убранных фраз: ${removed.length}`);
+check(removed.length === 24, `список убранных фраз: ${removed.length}`);
 for (const [name, dict] of [['en', en], ['tr', tr_]]) {
   const left = removed.filter((t) => Object.prototype.hasOwnProperty.call(dict, t));
   check(left.length === 0, `${name}: остались переводы ${JSON.stringify(left)}`);

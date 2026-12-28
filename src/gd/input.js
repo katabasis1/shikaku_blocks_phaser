@@ -142,10 +142,7 @@ export const Input = {
   is_action_pressed(a) { if (a === 'ui_cancel') return this._keys.has(KEY_ESCAPE); if (a === 'ui_accept') return this._keys.has(KEY_ENTER) || this._keys.has(KEY_SPACE); return false; },
   get_last_mouse_velocity() { return this._vel.vel.clone(); },
   get_last_mouse_screen_velocity() { return this._vel.vel.clone(); },
-  vibrate_handheld(ms = 500, amplitude = -1) {
-    try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(ms); } catch (_e) { /* iOS/запрещено политикой */ }
-    void amplitude;
-  },
+  // vibrate_handheld убрано в сессии 58: вибрации в игре нет (navigator.vibrate не вызывается нигде).
   set_default_cursor_shape() {},
   set_mouse_mode() {},
   get_mouse_mode() { return 0; },

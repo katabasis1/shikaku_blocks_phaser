@@ -27,7 +27,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   check(!u.is_limited() && u.left === 0 && u.mistakes === 1 && u.stars(0) === 2, 'restore без сердец: ошибки потерялись');
   // Сердца кончились, было возрождение: новая попытка — полные сердца, продолжения снова есть, ошибки остаются.
   const o = new Hearts(); o.reset(3); o.lose(); o.lose(); o.lose();
-  o.try_revive(1, true, true); o.lose();
+  o.try_revive(true, true, 1); o.lose();
   check(o.is_out() && o.revives === 1 && o.free_used, 'подготовка: сердца не кончились');
   o.new_attempt();
   check(o.left === 3 && o.revives === 0 && !o.free_used && o.mistakes === 4 && o.stars(0) === 1 && o.can_continue_free(true),

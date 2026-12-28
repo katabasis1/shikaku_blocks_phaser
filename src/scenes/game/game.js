@@ -817,10 +817,9 @@ export class Game extends Control {
     hp.set_offer(o);
   }
 
-  // Что предложить в окне (HeartsPanel.offer_for).
+  // Что предложить в окне (HeartsPanel.offer_for). Сессия 58: предела продолжений нет — продолжить можно всегда.
   hearts_offer() {
-    const o = HeartsPanel.offer_for(this.hearts.can_revive(YSDK.revive_max()), YSDK.is_rewarded_available(),
-      this.hearts.can_continue_free(YSDK.revive_free_on_fail()));
+    const o = HeartsPanel.offer_for(YSDK.is_rewarded_available(), this.hearts.can_continue_free(YSDK.revive_free_on_fail()));
     // 21.7: вместо рекламы (или когда её нет) — сердце из купленного запаса; бесплатное остаётся бесплатным.
     // Сессия 51: купленные сгорают раньше бесплатных (lose_heart), так что к окну запас обычно пуст; здесь он бывает,
     // только если сердца купили, когда эти уже кончились (магазин в меню, вернулся на уровень) или пришли из облака.
@@ -916,12 +915,13 @@ export class Game extends Control {
   // Возрождение: +1 сердце, поле как есть; звёзд за уровень — 1. Метрика — revive (rewarded / free, 20.1e).
   // how = 'stock' (21.7) — за купленные. Сессия 57: запас не списывается и в бесплатные не переносится — попытка
   // живёт на нём (Hearts.try_revive_stock, on_stock): купленные сгорают только от ошибок, несгоревшие — на следующие
-  // уровни. В полосе — все жизни (heart_view): купил 5 — 3 сердца и «+2».
+  // уровни. В полосе — все жизни (heart_view): купил 5 — 3 сердца и «+2». Сессия 58: без предела продолжений (флага
+  // revive_max нет).
   revive(free = false, how = '') {
     if (how === 'stock' && GameState.stock_left('revives') <= 0) return false;
     if (this.finished) return false;
-    const ok = how === 'stock' ? this.hearts.try_revive_stock(YSDK.revive_max())
-      : this.hearts.try_revive(YSDK.revive_max(), free, YSDK.revive_free_on_fail());
+    const ok = how === 'stock' ? this.hearts.try_revive_stock()
+      : this.hearts.try_revive(free, YSDK.revive_free_on_fail());
     if (!ok) return false;
     this.save_attempt();
     Analytics.run_revive(how !== '' ? how : free ? 'free' : 'rewarded');

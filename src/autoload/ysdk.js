@@ -12,7 +12,7 @@ import { clampi } from '../core/geom.js';
 
 const D = {
   interstitial_from_level: 4, interstitial_interval_ms: 90000, interstitial_first_after_ms: 240000, free_hints_per_level: 1,
-  hearts: 3, hearts_from_level: 4, revive_max: 3, revive_free_on_fail: 1, hearts_challenge: -1, skip_level: 1, skip_after_outs: 2,
+  hearts: 3, hearts_from_level: 4, revive_free_on_fail: 1, hearts_challenge: -1, skip_level: 1, skip_after_outs: 2,
   streak_freeze: 1, streak_freeze_min: 2, sticky_banner: 0, sticky_banner_after_ms: 240000,
 };
 const str = (v) => (v === null || v === undefined ? (v === null ? '<null>' : '') : typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -32,7 +32,7 @@ export const YSDK = {
   DAILY_LEADERBOARD_NAME: 'dailystreak',
   DEFAULTS: D,
   FLAG_FROM_LEVEL_MIN: 1, FLAG_FROM_LEVEL_MAX: 1000, FLAG_INTERVAL_MS_MIN: 60000, FLAG_INTERVAL_MS_MAX: 3600000,
-  FLAG_FIRST_AFTER_MS_MAX: 3600000, FLAG_FREE_HINTS_MAX: 5, FLAG_HEARTS_MAX: 5, FLAG_REVIVE_MAX: 10,
+  FLAG_FIRST_AFTER_MS_MAX: 3600000, FLAG_FREE_HINTS_MAX: 5, FLAG_HEARTS_MAX: 5,
   FLAG_SKIP_AFTER_OUTS_MAX: 10, FLAG_STREAK_FREEZE_MIN_MAX: 30,
   REVIEW_FROM_LEVEL: 11, REVIEW_TO_LEVEL: 15,
   LEADERBOARD_TOP: 10, LEADERBOARD_AROUND: 3, LEADERBOARD_CACHE_MS: 60000,
@@ -52,7 +52,7 @@ export const YSDK = {
   interstitial_first_after_ms: D.interstitial_first_after_ms,
   _last_rewarded_ms: -1, _play_ms: 0, _play_since_ms: -1,
   _free_hints: D.free_hints_per_level, _hearts: D.hearts, _hearts_from_level: D.hearts_from_level, _hearts_challenge: D.hearts_challenge,
-  _revive_max: D.revive_max, _revive_free_on_fail: D.revive_free_on_fail !== 0, _skip_level: D.skip_level !== 0,
+  _revive_free_on_fail: D.revive_free_on_fail !== 0, _skip_level: D.skip_level !== 0,
   _skip_after_outs: D.skip_after_outs, _streak_freeze: D.streak_freeze !== 0, _streak_freeze_min: D.streak_freeze_min,
   _sticky_banner: D.sticky_banner !== 0, _sticky_banner_after_ms: D.sticky_banner_after_ms,
   device_type: '', sdk_lang: '', _banner_requested: false, banner_result: '', flags_ready: false, flags_from: '',
@@ -350,7 +350,6 @@ export const YSDK = {
   hearts() { return YSDK._hearts; },
   hearts_from_level() { return YSDK._hearts_from_level; },
   hearts_challenge() { return YSDK._hearts_challenge; },
-  revive_max() { return YSDK._revive_max; },
   revive_free_on_fail() { return YSDK._revive_free_on_fail; },
   skip_level() { return YSDK._skip_level; },
   skip_after_outs() { return YSDK._skip_after_outs; },
@@ -401,7 +400,6 @@ export const YSDK = {
     Y._hearts = fi(f, 'hearts', D.hearts, 0, Y.FLAG_HEARTS_MAX);
     Y._hearts_from_level = fi(f, 'hearts_from_level', D.hearts_from_level, Y.FLAG_FROM_LEVEL_MIN, Y.FLAG_FROM_LEVEL_MAX);
     Y._hearts_challenge = fi(f, 'hearts_challenge', D.hearts_challenge, -1, Y.FLAG_HEARTS_MAX);
-    Y._revive_max = fi(f, 'revive_max', D.revive_max, 0, Y.FLAG_REVIVE_MAX);
     Y._revive_free_on_fail = fi(f, 'revive_free_on_fail', D.revive_free_on_fail, 0, 1) !== 0;
     Y._skip_level = fi(f, 'skip_level', D.skip_level, 0, 1) !== 0;
     Y._skip_after_outs = fi(f, 'skip_after_outs', D.skip_after_outs, 1, Y.FLAG_SKIP_AFTER_OUTS_MAX);
@@ -422,7 +420,7 @@ export const YSDK = {
       interstitial_from_level: String(Y.interstitial_from_level), interstitial_interval_ms: String(Y.interstitial_interval_ms),
       interstitial_first_after_ms: String(Y.interstitial_first_after_ms), free_hints_per_level: String(Y._free_hints),
       hearts: String(Y._hearts), hearts_from_level: String(Y._hearts_from_level), hearts_challenge: String(Y._hearts_challenge),
-      revive_max: String(Y._revive_max), revive_free_on_fail: b(Y._revive_free_on_fail), skip_level: b(Y._skip_level),
+      revive_free_on_fail: b(Y._revive_free_on_fail), skip_level: b(Y._skip_level),
       skip_after_outs: String(Y._skip_after_outs), streak_freeze: b(Y._streak_freeze), streak_freeze_min: String(Y._streak_freeze_min),
       sticky_banner: b(Y._sticky_banner), sticky_banner_after_ms: String(Y._sticky_banner_after_ms),
     };

@@ -396,22 +396,40 @@ game._on_hearts_continue();
 check(game.hearts.left === 1 && GameState.stock_left('revives') === 2 && goal('revive').revive[Analytics.run_key] === 'free', 'бесплатное продолжение: запас не тронут');
 game.hearts.left = 0;
 game._on_hearts_out();
-const can_more = game.hearts.can_revive(YSDK.revive_max());
-check(game.hearts_panel.offer === (can_more ? HeartsPanel.Offer.STOCK : HeartsPanel.Offer.LIMIT), 'без рекламы, бесплатное взято — из запаса');
-if (can_more) {
-  game._on_hearts_continue();
-  check(game.hearts.left === 0 && game.hearts.on_stock && !game.hearts.is_out() && GameState.stock_left('revives') === 2,
-    'NO_AD -> за купленное: живёт на запасе, запас цел (2)');
-}
-// Предел возрождений важнее запаса.
-game.hearts.revives = YSDK.revive_max();
+check(game.hearts_panel.offer === HeartsPanel.Offer.STOCK && game.hearts_panel.can_continue(), 'без рекламы, бесплатное взято — из запаса');
+game._on_hearts_continue();
+check(game.hearts.left === 0 && game.hearts.on_stock && !game.hearts.is_out() && GameState.stock_left('revives') === 2,
+  'NO_AD -> за купленное: живёт на запасе, запас цел (2)');
+// Сессия 58: предела продолжений нет — и после 10 продолжений за купленное предлагается и проходит (было: предел
+// revive_max важнее запаса, окно «Продолжений больше нет»).
+game.hearts.revives = 10;
 game.hearts.left = 0;
 game.hearts.on_stock = false;
 game._on_hearts_out();
-check(game.hearts_panel.offer === HeartsPanel.Offer.LIMIT && !game.hearts_panel.can_continue(), 'предел возрождений — запас не предлагается');
-game._revive_from_panel(false, 'stock');
-check(game.hearts.left === 0 && game.hearts.is_out() && GameState.stock_left('revives') === 2, 'предел: запас не списан');
+check(game.hearts_panel.offer === HeartsPanel.Offer.STOCK && game.hearts_panel.can_continue(), 'после 10 продолжений — снова за купленное');
+game._on_hearts_continue();
+check(game.hearts.revives === 11 && game.hearts.on_stock && !game.hearts.is_out() && !game.hearts_panel.visible
+  && GameState.stock_left('revives') === 2, 'одиннадцатое продолжение за купленное прошло, запас цел (2)');
 game.hearts_panel.close();
+// Сессия 58: за рекламу — тоже без предела. Купленных нет; 6 раз подряд сердца кончились — каждый раз «Продолжить» за
+// рекламу (AD), досмотрел — уровень продолжается с того же места.
+while (GameState.spend_stock('revives')) { /* запас — в ноль */ }
+YSDK.is_available = true;
+YSDK.show_rewarded = (cb) => { ads++; YSDK.last_ad_result = 'rewarded'; cb(true); };
+GameState.clear_attempt(`l:${lvl}`);
+game.start_level(lvl); tick();
+{
+  const ads0 = ads; let all = true;
+  for (let i = 0; i < 6; i++) {
+    game.hearts.left = 0;
+    game._on_hearts_out();
+    if (!(game.hearts_panel.visible && game.hearts_panel.offer === HeartsPanel.Offer.AD && game.hearts_panel.can_continue())) all = false;
+    game._on_hearts_continue();
+    if (game.hearts.is_out() || game.hearts_panel.visible || !game.can_play()) all = false;
+  }
+  check(all && game.hearts.revives === 6 && ads - ads0 === 6 && GameState.stock_left('revives') === 0,
+    `6 продолжений подряд за рекламу, предела нет (продолжений ${game.hearts.revives}, реклам ${ads - ads0})`);
+}
 [YSDK._bridge, YSDK.is_available, YSDK.show_rewarded, YSDK._free_hints] = ysdk_g;
 
 // ---------- 11. Тексты порта ----------

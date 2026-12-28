@@ -1,6 +1,7 @@
 // Порт scenes/ui/settings_panel.gd (class_name SettingsPanel extends Control): окно настроек (меню) и паузы (игра).
-// Переключатели музыка / звуки / вибрация (вибрация — где она есть, GameState.can_vibrate()), под ними — светлая
-// таблетка «Меньше движения: выкл / вкл». В меню — ещё сброс прогресса с подтверждением, в паузе — «Продолжить» и
+// Переключатели музыка / звуки (сессия 58: вибрации нет — переключатель VibrationToggle из сцены Godot удаляется в
+// _ready, сцена settings_panel.tscn не меняется), под ними — светлая таблетка «Меньше движения: выкл / вкл». В меню —
+// ещё сброс прогресса с подтверждением, в паузе — «Продолжить» и
 // «В меню». Вид (STYLE 11): карточка CandyCard с фиолетовой шапкой, заголовок ужимается под ширину (title_size),
 // главная — зелёная PillButton 400×110 («ГОТОВО» / «ПРОДОЛЖИТЬ»), второстепенное — «Сбросить прогресс» (настройки)
 // или ссылка «⌂ В меню» (пауза). Подтверждение сброса — в той же карточке. Появление — AnimationPlayer «show».
@@ -32,8 +33,6 @@ import { LanguagePicker } from '../../scripts/language_picker.js';
 const Mode = { SETTINGS: 0, PAUSE: 1 };
 const ICONS = {};
 const icon = (n) => ICONS[n] || (ICONS[n] = preload(`res://assets/icons/${n}.png`));
-// Короткий толчок при включении вибрации — чтобы игрок сразу почувствовал.
-const VIBRATION_PREVIEW_MS = 40;
 // Ширина карточки; заголовок в шапке — от TITLE_SIZE (тип темы CardTitle) до TITLE_MIN_SIZE.
 const CARD_W = 560.0;
 const TITLE_SIZE = 42;
@@ -50,8 +49,6 @@ export class SettingsPanel extends Control {
   static Mode = Mode;
   static get MUSIC_ON() { return icon('music_on'); } static get MUSIC_OFF() { return icon('music_off'); }
   static get SFX_ON() { return icon('sound_on'); } static get SFX_OFF() { return icon('sound_off'); }
-  static get VIBRATION_ON() { return icon('vibration_on'); } static get VIBRATION_OFF() { return icon('vibration_off'); }
-  static VIBRATION_PREVIEW_MS = VIBRATION_PREVIEW_MS;
   static CARD_W = CARD_W; static TITLE_SIZE = TITLE_SIZE; static TITLE_MIN_SIZE = TITLE_MIN_SIZE;
   static CARD_PAD = CARD_PAD; static TITLE_OUTLINE = TITLE_OUTLINE;
   static METER_TAPS = METER_TAPS; static METER_TAP_GAP = METER_TAP_GAP;
@@ -77,8 +74,8 @@ export class SettingsPanel extends Control {
     this.title_label = n('%Title');
     this.music_button = n('%MusicButton');
     this.sfx_button = n('%SfxButton');
-    this.vibration_button = n('%VibrationButton');
-    this.vibration_toggle = n('%VibrationToggle');
+    // Сессия 58: вибрации нет — переключатель из сцены (Godot) убираем совсем, в строке остаются музыка и звуки.
+    n('%VibrationToggle').free();
     this.motion_button = n('%MotionButton');
     this.rate_box = n('%RateBox');
     this.rate_button = n('%RateButton');
@@ -98,7 +95,6 @@ export class SettingsPanel extends Control {
     this.hide();
     this.music_button.pressed.connect(() => this._on_music_pressed(), this);
     this.sfx_button.pressed.connect(() => this._on_sfx_pressed(), this);
-    this.vibration_button.pressed.connect(() => this._on_vibration_pressed(), this);
     this.motion_button.pressed.connect(() => this._on_motion_pressed(), this);
     this.rate_button.pressed.connect(() => this._on_rate_pressed(), this);
     this._attach_rate_stars();
@@ -123,7 +119,6 @@ export class SettingsPanel extends Control {
     this.home_button.visible = pause;
     this.reset_button.visible = SettingsPanel.dev_tools && !pause;
     this.motion_button.visible = SettingsPanel.dev_tools;
-    this.vibration_toggle.visible = GameState.can_vibrate();
     this._update_rate();
     this.language_picker.close_list();
     this._show_confirm(false);
@@ -182,7 +177,6 @@ export class SettingsPanel extends Control {
   _refresh() {
     SettingsPanel._set_toggle(this.music_button, GameState.music_on, SettingsPanel.MUSIC_ON, SettingsPanel.MUSIC_OFF);
     SettingsPanel._set_toggle(this.sfx_button, GameState.sfx_on, SettingsPanel.SFX_ON, SettingsPanel.SFX_OFF);
-    SettingsPanel._set_toggle(this.vibration_button, GameState.vibration_on, SettingsPanel.VIBRATION_ON, SettingsPanel.VIBRATION_OFF);
     this.motion_button.text = GameState.reduce_motion ? tr('Меньше движения: вкл') : tr('Меньше движения: выкл');
   }
 
@@ -197,11 +191,6 @@ export class SettingsPanel extends Control {
 
   _on_music_pressed() { GameState.set_music(!GameState.music_on); Audio.play(Audio.CLICK); }
   _on_sfx_pressed() { GameState.set_sfx(!GameState.sfx_on); Audio.play(Audio.CLICK); } // при включении — сразу слышно
-  _on_vibration_pressed() {
-    GameState.set_vibration(!GameState.vibration_on);
-    Audio.play(Audio.CLICK);
-    if (GameState.vibration_on) Audio.vibrate(VIBRATION_PREVIEW_MS);
-  }
   _on_motion_pressed() { GameState.set_reduce_motion(!GameState.reduce_motion); Audio.play(Audio.CLICK); }
 
   // «Оценить игру» видна: режим настроек (не пауза), обучение пройдено, оценку можно просить.

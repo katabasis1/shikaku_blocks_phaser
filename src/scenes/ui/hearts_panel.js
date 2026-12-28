@@ -4,12 +4,14 @@
 // пояснение и кнопки: «ПРОДОЛЖИТЬ / +1 СЕРДЦЕ» (за рекламу — со значком ad.png; за купленные — «СЕРДЕЦ: N»), «ЗАНОВО» (светлая 400×80 или
 // главная зелёная 400×110, когда продолжить нельзя), «ПРОПУСТИТЬ УРОВЕНЬ» (21.3, только skip_offered), «⌂ В меню».
 // Окно ничего не решает само: что предложить — offer_for, что делать после рекламы — after_ad (модель
-// tools/hearts_model.py, строки W и D эталона tests/hearts_expected.txt). Пока идёт реклама (set_busy) кнопки
+// tools/hearts_model.py, строки W и D эталона tests/hearts_expected.txt). Сессия 58 (порт): предела продолжений нет —
+// предложения LIMIT («Продолжений на этом уровне больше нет») больше нет, продолжить можно всегда (за рекламу, за
+// купленные, бесплатно; без рекламы и бесплатного — NO_AD и «КУПИТЬ СЕРДЦА»). Пока идёт реклама (set_busy) кнопки
 // выключены. Esc окно не закрывает. Звук клика у «Продолжить», «Пропустить уровень» и «В меню» — окно, у «Заново» — Game.
 // Сессия 55 (порт, в Godot нет): «КУПИТЬ СЕРДЦА» (светлая 400×80 со значком тележки, создаётся в коде) — сразу под
 // «Продолжить»; ведёт в магазин (shop_pressed — Game открывает окно магазина поверх уровня). Видна, когда магазин показан
 // и в нём есть сердца (shop, open(…, can_shop)), а продолжить можно только за рекламу или нельзя никак (shop_offered:
-// AD / NO_AD): бесплатное или из запаса — без покупки, LIMIT — купленное этой попытке уже не поможет.
+// AD / NO_AD): бесплатное или из запаса — без покупки.
 import { Control, TextureRect, MOUSE_FILTER_IGNORE, FOCUS_NONE, EXPAND_IGNORE_SIZE, STRETCH_KEEP_ASPECT_CENTERED } from '../../gd/control.js';
 import { load } from '../../gd/resources.js';
 import { NOTIFICATION_TRANSLATION_CHANGED } from '../../gd/node.js';
@@ -25,10 +27,10 @@ import { SettingsPanel } from './settings_panel.js';
 import { HeartsBar } from '../game/hearts_bar.js';
 
 const TEXTURE_FILTER_LINEAR_WITH_MIPMAPS = 4;
-// Что предложить: AD — за рекламу; FREE — рекламы нет, бесплатное ещё можно; NO_AD — ни рекламы, ни бесплатного;
-// LIMIT — возрождения исчерпаны (только «Заново»).
+// Что предложить: AD — за рекламу; FREE — рекламы нет, бесплатное ещё можно; NO_AD — ни рекламы, ни бесплатного.
 // STOCK (21.7) — сердце из купленного запаса (выбирает Game.hearts_offer вместо AD / NO_AD, модель offer_for не меняется).
-const Offer = { AD: 0, FREE: 1, NO_AD: 2, LIMIT: 3, STOCK: 4 };
+// Сессия 58: LIMIT (возрождения исчерпаны) убрано вместе с пределом.
+const Offer = { AD: 0, FREE: 1, NO_AD: 2, STOCK: 3 };
 // После рекламы за сердце: REVIVE — награда пришла; NOTE_CLOSED — закрыл раньше; FREE — не показалась, бесплатное
 // ещё можно; NOTE_FAILED — не показалась, бесплатное уже брали.
 const After = { REVIVE: 0, NOTE_CLOSED: 1, FREE: 2, NOTE_FAILED: 3 };
@@ -131,12 +133,11 @@ export class HeartsPanel extends Control {
   }
 
   // «КУПИТЬ СЕРДЦА» в окне (сессия 55): магазин с сердцами есть (shop_on), а продолжить можно только за рекламу (AD)
-  // или нельзя никак (NO_AD). FREE и STOCK продолжают без покупки, LIMIT — продолжений больше нет, покупка не поможет.
+  // или нельзя никак (NO_AD). FREE и STOCK продолжают без покупки.
   static shop_offered(shop_on, as_offer) { return !!shop_on && (as_offer === Offer.AD || as_offer === Offer.NO_AD); }
 
-  // Что предложить (модель — offer_for в tools/hearts_model.py).
-  static offer_for(can_revive, ad_available, can_free) {
-    if (!can_revive) return Offer.LIMIT;
+  // Что предложить (модель — offer_for в tools/hearts_model.py; сессия 58 — без «можно возродиться»: предела нет).
+  static offer_for(ad_available, can_free) {
     if (ad_available) return Offer.AD;
     return can_free ? Offer.FREE : Offer.NO_AD;
   }
@@ -159,9 +160,8 @@ export class HeartsPanel extends Control {
       case Offer.AD: return 'Посмотри рекламу и продолжи с того же места'; // msgid
       case Offer.FREE: return 'Держи ещё одно сердце и продолжай с того же места'; // msgid
       case Offer.STOCK: return 'Продолжай с того же места на купленных сердцах'; // msgid (сессия 57)
-      case Offer.NO_AD: return 'Реклама сейчас недоступна. Начни заново — с полными сердцами'; // msgid
     }
-    return 'Продолжений на этом уровне больше нет. Начни заново — с полными сердцами'; // msgid
+    return 'Реклама сейчас недоступна. Начни заново — с полными сердцами'; // msgid (NO_AD)
   }
 
   // Показать окно: предложение as_offer, сердец на попытку n_hearts (все пустые); can_skip — есть «Пропустить уровень»;

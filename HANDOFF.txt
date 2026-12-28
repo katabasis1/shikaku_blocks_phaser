@@ -1,4 +1,4 @@
-HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 28.12.2026, сессия 56.
+HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 28.12.2026, сессия 58.
 =======================================================================================================
 Это короткая инструкция. Что за проект и где какие файлы — README.txt. Что делать дальше — PLAN.txt.
 Ход работы по шагам (все сессии 0–43) — docs/log/PORT_JOURNAL.txt: новые записи — В КОНЕЦ ТОГО ФАЙЛА, не сюда.
@@ -23,7 +23,7 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
 
 ОКРУЖЕНИЕ ЗА 1 МИНУТУ (после пересоздания Компьютера /tmp пуст)
    bash /files/pod/phaser_port/tools/setup_env.sh          # vendor, Godot src, Chromium, /tmp/w;  --no-chrome — без Chromium
-   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 36 тестов, все зелёные на 28.12 (сессия 56; metrika_levels — запускать из Pod)
+   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 37 тестов, все зелёные на 28.12 (сессия 58)
 
 НОВЫЙ ПУСТОЙ POD (так было в сессии 37: Pod пересоздан, прежний недоступен)
    Поднять из GitHub + npm за ~2 мин: шапка tools/restore_pod.sh — какие 5 файлов загрузить в Pod по URL (сеть есть только
@@ -114,10 +114,19 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
   масштаба (>12 %). Тест stylebox_aa. Снимки — qa/owned_s57. (3) Окно «Сердца закончились» за купленные (STOCK): подпись
   «СЕРДЕЦ: N» (HeartsPanel.set_stock, задаёт Game) вместо «+1 СЕРДЦЕ», пояснение «Продолжай с того же места на купленных
   сердцах»; 7 переводов (port_texts.js). Тесты hearts_panel, shop; снимки ui_shot --mode hearts_out (out_stock), qa/hearts_stock_s57.
-- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-28_hearts_and_ring.zip (сессия 57;
-  smoke и pay_e2e 49/49).
-- GitHub main 63347cb = состояние сессии 56 (снимок source/shikaku_blocks_phaser-main_2026-12-28_63347cb.zip). Для
-  сессии 57 — патч против 63347cb: /files/pod/patches/hearts_ring_vs_github_main_2026-12-28.patch.
+- Сессия 58 (Pod снова неполный, поднят из GitHub a52c58d = сессия 57 по файлам, хеши сверены): (1) предела
+  продолжений нет — Hearts.can_revive / try_revive(free, allow_free, revive_max = Infinity) / try_revive_stock (предел
+  только для сверки с эталоном Godot), флага revive_max в YSDK нет, HeartsPanel.Offer без LIMIT (AD, FREE, NO_AD,
+  STOCK), окна «Продолжений больше нет» нет — продолжать за рекламу и за купленное можно сколько угодно раз (звёзд 1).
+  (2) Вибрации нет совсем (решение владельца — риск модерации): Audio без HAPTICS / vibrate*, GameState без
+  vibration_on / can_vibrate, Input без vibrate_handheld, переключатель %VibrationToggle удаляется в SettingsPanel._ready
+  (сцена из Godot не тронута; иконки vibration_* в атласе остались). Тесты: hearts, shop, hearts_panel, hearts_stock,
+  attempts, settings_panel, candy, removed_texts (24). Смоук в Chromium не запускался — в Pod нет chrome-aws-lambda.
+- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-28_no_revive_limit_no_vibration.zip
+  (сессия 58; 37/37 тестов, smoke_boot и pay_e2e НЕ запускались — нет Chromium).
+- GitHub main a52c58d = состояние сессии 57. База патча — source/base_a52c58d_partial.tgz (файлы a52c58d, что есть в
+  Pod; zip репозитория > 50 МБ и не грузится). Для сессии 58 — патч против a52c58d:
+  /files/pod/patches/no_revive_limit_no_vibration_vs_github_a52c58d_2026-12-28.patch (git apply --check — чисто).
 - GitHub (katabasis1/shikaku_blocks_phaser) ОТСТАЁТ от Pod, пока пользователь не применит патч. Источник правды — Pod.
 - Godot-версия не поддерживается: docs/GODOT_LEGACY.txt.
 

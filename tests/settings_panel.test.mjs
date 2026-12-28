@@ -1,7 +1,8 @@
 // SettingsPanel (scenes/ui/settings_panel.gd) в настоящей сцене settings_panel.tscn: режимы настроек и паузы,
 // таблетки разработчика (dev_tools), переключатели и их иконки, «Меньше движения», сброс с подтверждением, Esc,
 // «В меню», «Оценить игру» (правило и видимость), касания заголовка (счётчик кадров), версия, заголовок ужимается,
-// подписи на ru / en / tr. Ожидания — selftest._test_settings_panel и _test_rate_button.
+// подписи на ru / en / tr. Ожидания — selftest._test_settings_panel и _test_rate_button. Сессия 58: вибрации нет —
+// ни переключателя, ни настройки, ни вызова navigator.vibrate в коде.
 import '../src/res_index.js';
 import '../src/scripts_index.js';
 import { load } from '../src/gd/resources.js';
@@ -19,6 +20,10 @@ import { Quality } from '../src/autoload/quality.js';
 import { Tutorial } from '../src/scripts/tutorial.js';
 import { SettingsPanel } from '../src/scenes/ui/settings_panel.js';
 import { Tone } from '../src/scripts/pill_button.js';
+import { Storage } from '../src/core/storage.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } };
@@ -41,7 +46,7 @@ const got = { closed: 0, home: 0, wiped: 0 };
 panel.closed.connect(() => got.closed++);
 panel.home_pressed.connect(() => got.home++);
 panel.progress_wiped.connect(() => got.wiped++);
-const was = [GameState.music_on, GameState.sfx_on, GameState.vibration_on, GameState.reduce_motion];
+const was = [GameState.music_on, GameState.sfx_on, GameState.reduce_motion];
 
 SettingsPanel.dev_tools = true;
 panel.open(SettingsPanel.Mode.SETTINGS);
@@ -50,7 +55,27 @@ check(panel.visible && panel.reset_button.visible && !panel.home_button.visible 
 await frames(2);
 check(Math.abs(panel.card.size.x - SettingsPanel.CARD_W) < 1 && panel.card.pivot_offset.equals(panel.card.size.mul(0.5)),
   `карточка ${panel.card.size}, опора ${panel.card.pivot_offset}`);
-check(panel.vibration_toggle.visible === GameState.can_vibrate(), 'вибрация — где она есть');
+// Сессия 58: вибрации нет нигде — в строке переключателей только музыка и звуки.
+{
+  const row = panel.music_button.get_parent().get_parent();
+  check(row.get_children().length === 2 && row.get_children().every((c) => c.name !== 'VibrationToggle')
+    && panel.sfx_button.get_parent().get_parent() === row && !panel.find_child('VibrationButton', true, false),
+    `переключатели — музыка и звуки, вибрации нет (${row.get_children().map((c) => c.name).join(', ')})`);
+  check(!('vibration_on' in GameState) && !('set_vibration' in GameState) && !('can_vibrate' in GameState)
+    && !('vibrate' in Audio) && !('vibrate_pattern' in Audio) && !('HAPTICS' in Audio) && !('vibration_requested' in Audio)
+    && !('VIBRATION_ON' in SettingsPanel), 'нет настройки вибрации и вызовов Audio.vibrate*');
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const hits = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (p.endsWith('.js') && fs.readFileSync(p, 'utf8').split('\n').some((l) => !/^\s*\/\//.test(l) && /\.vibrate\s*\(|vibrate_handheld/.test(l))) hits.push(path.relative(here, p));
+    }
+  };
+  walk(path.join(here, '../src'));
+  check(hits.length === 0, `вызовы вибрации в коде: ${hits.join(', ')}`);
+}
 // Подписи на ru / en / tr.
 const pills = [[panel.close_button, 'ГОТОВО'], [panel.reset_button, 'Сбросить прогресс'], [panel.confirm_reset_button, 'СБРОСИТЬ'],
   [panel.cancel_reset_button, 'ОТМЕНА'], [panel.rate_button, 'ОЦЕНИТЬ ИГРУ'],
@@ -144,15 +169,16 @@ check(panel.home_button.theme_type_variation === 'CardLink' && panel.home_button
 panel.sfx_button.pressed.emit();
 check(GameState.sfx_on !== was[1] && panel.sfx_button.face.texture === (GameState.sfx_on ? SettingsPanel.SFX_ON : SettingsPanel.SFX_OFF), 'звуки: настройка и иконка');
 panel.sfx_button.pressed.emit();
-panel.vibration_button.pressed.emit();
-check(GameState.vibration_on !== was[2], 'вибрация переключилась');
-panel.vibration_button.pressed.emit();
 panel.motion_button.pressed.emit();
-check(GameState.reduce_motion !== was[3] && panel.motion_button.text === (GameState.reduce_motion ? tr('Меньше движения: вкл') : tr('Меньше движения: выкл')),
+check(GameState.reduce_motion !== was[2] && panel.motion_button.text === (GameState.reduce_motion ? tr('Меньше движения: вкл') : tr('Меньше движения: выкл')),
   `«Меньше движения»: «${panel.motion_button.text}»`);
 panel.motion_button.pressed.emit();
-check(GameState.music_on === was[0] && GameState.sfx_on === was[1] && GameState.vibration_on === was[2] && GameState.reduce_motion === was[3]
-  && sounds.length === 8 && sounds.every((s) => s === Audio.CLICK), `повторные нажатия вернули настройки; щелчков ${sounds.length}`);
+check(GameState.music_on === was[0] && GameState.sfx_on === was[1] && GameState.reduce_motion === was[2]
+  && sounds.length === 6 && sounds.every((s) => s === Audio.CLICK), `повторные нажатия вернули настройки; щелчков ${sounds.length}`);
+{
+  const s = (Storage.load(GameState.SETTINGS_PATH) || {}).settings || {};
+  check(s.music_on === was[0] && !('vibration_on' in s), `настройки сохранены без вибрации: ${JSON.stringify(s)}`);
+}
 
 // Сброс с подтверждением.
 GameState.reset_progress();

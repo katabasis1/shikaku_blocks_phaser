@@ -1274,3 +1274,53 @@ qa/ и картинки promo/ не загружались (в патч не и�
 - [57.7] Итог сессии 57. 37/37 тестов зелёные (metrika_levels из Pod 13), сборка + smoke OK, отладочная + pay_e2e 49/49.
   Архив для консоли пересобран: release/shikaku_blocks_phaser_2026-12-28_hearts_and_ring.zip. Патч против 63347cb
   пересобран: patches/hearts_ring_vs_github_main_2026-12-28.patch (git apply --check ок). Открытых правок нет.
+
+=== СЕССИЯ 58 (28.12.2026, ~16:40 МСК): без предела продолжений; вибрация убрана ===
+Pod снова неполный: src/ и часть tools/ были, остальное поднято из GitHub main a52c58d (= сессия 57) по файлам
+(raw.githubusercontent, проверка git-хешем каждого по API trees): tests/ (37), src/shaders/, docs/, *.txt, нужные tools/;
+vendor/ — с npm, source/shikaku_blocks-main.zip — с codeload. public/, qa/, promo/ не загружались (в патч не идут;
+codeload-zip репозитория > 50 МБ). База патча — файлы a52c58d. 36/37 тестов зелёные (metrika_levels — нет
+tools/metrika_levels.py, к правкам не относится).
+Решение пользователя (окно «Сердца закончились» с «Продолжений на этом уровне больше нет»): «Лимит продолжений убираем,
+потому что это тупо, вибрацию убираем вообще — и на iOS, и на Android, и кнопку из меню. Нам риски на модерации не нужны».
+План: 1) продолжений без предела: флаг revive_max и предложение LIMIT убрать, продолжить за рекламу / купленные / бесплатно
+можно всегда; 2) вибрация: Audio.vibrate*, HAPTICS, GameState.vibration_on / can_vibrate, переключатель в настройках —
+убрать; 3) тесты, патч против a52c58d.
+- [58.1] В POD (предыдущий агент беседы, записано в 58.2): предел продолжений убран. src/scripts/hearts.js —
+  can_revive / try_revive(free, allow_free, revive_max = Infinity) / try_revive_stock(revive_max = Infinity): предел только
+  для сверки с эталоном Godot. src/autoload/ysdk.js — флага revive_max нет (D, FLAG_REVIVE_MAX, _revive_max, revive_max(),
+  разбор флагов, flags_seen). src/scenes/ui/hearts_panel.js — Offer без LIMIT (AD, FREE, NO_AD, STOCK = 3),
+  offer_for(ad_available, can_free). src/scenes/game/game.js — hearts_offer / revive без revive_max. Тесты attempts,
+  hearts_panel (offer_for без предела, нет «Продолжений больше нет»), hearts_stock — под новые подписи.
+- [58.2] Компьютер пересоздан, /tmp пуст: setup_env.sh --no-chrome. Все 194 файла Pod, кроме 8 правленых, сверены
+  git-хешем с a52c58d; правленые 8 загружены заново с raw.githubusercontent (a52c58d) — база патча собрана и сверена:
+  source/base_a52c58d_partial.tgz (только файлы, что есть в Pod; public/, qa/, promo/ нет). Тесты: hearts (17 bad —
+  старый порядок аргументов try_revive) и shop (падает на YSDK.revive_max) — чиню в 58.3.
+- [58.3] В POD: tests/hearts.test.mjs — R с новым порядком try_revive(free, allow_free, revive_max); строки W с
+  «можно_возродиться» = 0 (LIMIT Godot) не сверяются (4); новые проверки: LIMIT в порте нет, 20 продолжений подряд
+  (реклама / бесплатное / купленное) — все проходят, звёзд 1. tests/shop.test.mjs — вместо «предел важнее запаса»: после
+  10 продолжений за купленное снова предлагается и проходит; 6 продолжений подряд за рекламу (AD). Фраза «Продолжений на
+  этом уровне больше нет…» убрана из 7 переводов и добавлена в tools/removed_texts.txt (с ней и «Вибрация» — шаг 58.4),
+  removed_texts.test: 24 фразы. hearts ok 1347 / bad 0, shop ok 116 / bad 0.
+- [58.4] В POD: вибрация убрана целиком (решение владельца 28.12: и iOS, и Android, и переключатель — риск модерации).
+  src/autoload/audio.js — нет HAPTICS, vibration_requested, vibrate / vibrate_pattern, вызова из play(); OS не
+  импортируется. src/autoload/game_state.js — нет vibration_on, set_vibration, can_vibrate; settings.cfg без
+  vibration_on (старое значение не читается). src/gd/input.js — нет vibrate_handheld (не вызывался). src/scenes/ui/
+  settings_panel.js — %VibrationToggle из сцены Godot удаляется в _ready (free), нет VIBRATION_ON/OFF,
+  VIBRATION_PREVIEW_MS, _on_vibration_pressed; сцена (scenes_data, tscn2js) не тронута, иконки vibration_on/off в атласе
+  остались (не показываются). «Вибрация» — из 7 переводов и в tools/removed_texts.txt. Тесты: settings_panel (в строке
+  переключателей — музыка и звуки; нет API вибрации; в src нет вызовов .vibrate( / vibrate_handheld; settings.cfg без
+  vibration_on; щелчков 6), candy (CandyButton в меню 4), language_picker без изменений (старое сохранение с
+  vibration_on грузится). Из GitHub (a52c58d, хеши сверены) догружены tools/metrika_levels.py, fake_ysdk.js, ui_shot.mjs,
+  smoke_boot.mjs, pay_e2e.mjs, promo/run.mjs, promo/entry.js. 36/37 тестов: metrika_levels падает и на a52c58d — в Pod
+  нет docs/godot/levels_report.txt.
+- [58.5] В POD: из GitHub (a52c58d, хеши сверены) догружены public/ (10 файлов, 4,2 МБ), docs/godot/levels_report.txt,
+  tools/gen_res_index.py, convert_po.py, tscn2js.py, build_assets.py, check_shaders.mjs, convert_gd_data.py,
+  convert_juice.py, gdshader2js.py. tools/sync_to_tmp.sh копирует и docs/godot/levels_report.txt (для metrika_levels).
+  37/37 тестов зелёные. Сборка bun tools/build.mjs: game.js 1348 КБ (gzip 381; на a52c58d — 1352), node --check чисто;
+  в бандле нет вызовов вибрации (navigator.vibrate — только определение возможностей в самом Phaser, не вызов).
+  Архив для консоли: release/shikaku_blocks_phaser_2026-12-28_no_revive_limit_no_vibration.zip. smoke_boot / pay_e2e
+  не запускались — в Pod нет vendor/chrome-aws-lambda.
+- [58.6] В POD: CHANGELOG (1.0.0: продолжать без предела; вибрации нет), PLAN 21.2 и риски (revive_max убран), HANDOFF
+  (сессия 58, архив, база и патч). Патч против a52c58d: patches/no_revive_limit_no_vibration_vs_github_a52c58d_2026-12-28.patch
+  (git apply --check на базе a52c58d — чисто, результат совпадает с Pod побайтно). База — source/base_a52c58d_partial.tgz.

@@ -76,7 +76,6 @@ export const GameState = {
   attempts: new Map(),
   music_on: true,
   sfx_on: true,
-  vibration_on: true,
   reduce_motion: false,
   quality_level: 2,
   review_prompted: false,
@@ -306,10 +305,10 @@ export const GameState = {
     GameState.total_score = sum;
   },
 
-  // --- Настройки ---
+  // --- Настройки --- (сессия 58: вибрации нет — vibration_on / set_vibration / can_vibrate убраны; старое
+  // vibration_on в settings.cfg просто не читается)
   set_music(enabled) { GameState.music_on = enabled; GameState._settings_updated(); },
   set_sfx(enabled) { GameState.sfx_on = enabled; GameState._settings_updated(); },
-  set_vibration(enabled) { GameState.vibration_on = enabled; GameState._settings_updated(); },
   set_reduce_motion(enabled) { GameState.reduce_motion = enabled; GameState._settings_updated(); },
   set_quality_level(value) {
     const v = clampi(value, 0, 2);
@@ -317,7 +316,6 @@ export const GameState = {
     GameState.quality_level = v;
     GameState.save_settings();
   },
-  can_vibrate() { return OS.has_feature('web_android') || OS.has_feature('web_ios'); },
   _settings_updated() { GameState.apply_audio(); GameState.save_settings(); GameState.settings_changed.emit(); },
   set_audio_suspended(reason, suspended) {
     if (suspended) GameState._mute_reasons.set(reason, true); else GameState._mute_reasons.delete(reason);
@@ -332,7 +330,7 @@ export const GameState = {
   save_settings() {
     const S = GameState;
     if (!Storage.save(S.SETTINGS_PATH, { settings: {
-      music_on: S.music_on, sfx_on: S.sfx_on, vibration_on: S.vibration_on, reduce_motion: S.reduce_motion,
+      music_on: S.music_on, sfx_on: S.sfx_on, reduce_motion: S.reduce_motion,
       quality_level: S.quality_level, review_prompted: S.review_prompted, language: S.language_choice } })) console.warn('Не удалось сохранить настройки');
   },
   load_settings() {
@@ -342,13 +340,11 @@ export const GameState = {
     if (!s) {
       S.music_on = S._legacy_sound_on;
       S.sfx_on = S._legacy_sound_on;
-      S.vibration_on = true;
       S.save_settings();
       return;
     }
     S.music_on = !!(s.music_on ?? true);
     S.sfx_on = !!(s.sfx_on ?? true);
-    S.vibration_on = !!(s.vibration_on ?? true);
     S.reduce_motion = !!(s.reduce_motion ?? false) && OS.is_debug_build();
     S.quality_level = clampi(gdInt(s.quality_level ?? 2), 0, 2);
     S.review_prompted = !!(s.review_prompted ?? false);

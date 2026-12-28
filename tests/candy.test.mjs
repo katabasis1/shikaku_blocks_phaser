@@ -15,7 +15,8 @@ ThemeDB.project = load('res://theme/main_theme.tres');
 const m = load('res://scenes/menu/menu.tscn').instantiate(); root.add_child(m);
 for (let i = 0; i < 3; i++) SceneTree.frame(1 / 60);
 const bs = m.find_children('*', 'Button', true, false).filter((b) => b instanceof CandyButton);
-ok(bs.length === 5 && bs.every((b) => b.face && b.face.texture && b.icon === null), 'faces');
+// Сессия 58: 4 — «Настройки», «Лидеры», музыка, звуки (переключателя вибрации больше нет).
+ok(bs.length === 4 && bs.every((b) => b.face && b.face.texture && b.icon === null), 'faces');
 if (process.argv.includes('-v')) console.log('candy buttons', bs.length, bs.map((b) => `${b.name} ${b.size.x}x${b.size.y} face=${b.face && b.face.size.x.toFixed(1)} tex=${b.face && b.face.texture && b.face.texture.frame}`).join('; '));
 const b = bs[0]; const c = b.get_global_rect().get_center ? b.get_global_rect().get_center() : b.global_position.add(b.size.mul(0.5));
 const mb = (p) => { const e = new InputEventMouseButton(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = p; e.position = c.clone(); e.global_position = c.clone(); Viewport.push_input(e); };

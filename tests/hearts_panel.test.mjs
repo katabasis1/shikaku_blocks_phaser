@@ -1,4 +1,5 @@
-// HeartsPanel (scenes/ui/hearts_panel.gd) в настоящей сцене hearts_panel.tscn: предложения AD / FREE / NO_AD / LIMIT
+// HeartsPanel (scenes/ui/hearts_panel.gd) в настоящей сцене hearts_panel.tscn: предложения AD / FREE / NO_AD / STOCK
+// (LIMIT убрано в сессии 58 — предела продолжений нет)
 // (кнопки, значок рекламы, тон и размер «Заново», пояснение), пояснения после рекламы, ожидание рекламы (busy),
 // «Пропустить уровень», сигналы и щелчки, Esc, заголовок ужимается, подписи на ru / en / tr; правила offer_for,
 // after_ad (эталон W/D — tests/hearts.test.mjs) и skip_offered (таблица selftest._test_skip_level).
@@ -29,7 +30,11 @@ Audio.play = (s) => { sounds.push(s); };
 const { Offer, After } = HeartsPanel;
 
 // Правила без окна.
-check(HeartsPanel.OFFER_KEYS.join() === 'AD,FREE,NO_AD,LIMIT,STOCK' && HeartsPanel.AFTER_KEYS.join() === 'REVIVE,NOTE_CLOSED,FREE,NOTE_FAILED', 'имена Offer / After');
+check(HeartsPanel.OFFER_KEYS.join() === 'AD,FREE,NO_AD,STOCK' && HeartsPanel.AFTER_KEYS.join() === 'REVIVE,NOTE_CLOSED,FREE,NOTE_FAILED', 'имена Offer / After');
+// Сессия 58: предела нет — offer_for без «можно возродиться», тупика «Продолжений больше нет» нет.
+check(HeartsPanel.offer_for(true, true) === Offer.AD && HeartsPanel.offer_for(true, false) === Offer.AD
+  && HeartsPanel.offer_for(false, true) === Offer.FREE && HeartsPanel.offer_for(false, false) === Offer.NO_AD, 'offer_for без предела');
+check(Object.values(Offer).every((o) => !HeartsPanel.offer_text(o).startsWith('Продолжений')), 'нет пояснения «Продолжений больше нет»');
 const rules = [[true, true, 2, 2, true, true], [true, true, 1, 2, true, false], [false, true, 5, 2, true, false],
   [true, false, 5, 2, true, false], [true, true, 5, 2, false, false], [true, true, 1, 1, true, true],
   [true, true, 1, 0, true, true], [true, true, 0, 0, true, false]];
@@ -56,7 +61,7 @@ const is = (offer, note = '') => {
 };
 const state = () => `окно ${panel.visible}, ${HeartsPanel.OFFER_KEYS[panel.offer]}, ждёт ${panel.busy}, «${panel.note}», «Продолжить» ${panel.continue_button.visible}, значок ${panel.ad_badge.visible}, тон «Заново» ${panel.restart_button.tone}`;
 
-for (const o of [Offer.AD, Offer.FREE, Offer.NO_AD, Offer.LIMIT, Offer.STOCK]) { // STOCK — 21.7, сердце из запаса
+for (const o of [Offer.AD, Offer.FREE, Offer.NO_AD, Offer.STOCK]) { // STOCK — 21.7, сердце из запаса
   panel.open(o, 3);
   check(is(o) && panel.anim.current_animation === 'show' && panel.hearts_row.max_hearts === 3 && panel.hearts_row.left === 0
     && panel.hearts_row.visible && panel.hearts_row.custom_minimum_size.equals(HeartsBar.row_size(3)) && !panel.skip_button.visible,
@@ -75,7 +80,7 @@ check(is(Offer.AD, HeartsPanel.NOTE_FAILED), `реклама не показал
 panel.open(Offer.NO_AD, 3);
 check(is(Offer.NO_AD) && panel.note === '', 'новое окно — без прежнего пояснения');
 // Пропустить уровень.
-panel.open(Offer.LIMIT, 3, true);
+panel.open(Offer.NO_AD, 3, true);
 check(panel.skip_button.visible && panel.skip_badge.visible, '«Пропустить уровень» есть');
 panel.set_skip(false);
 check(!panel.skip_button.visible, 'set_skip(false) прячет «Пропустить уровень»');

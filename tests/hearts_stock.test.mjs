@@ -336,7 +336,7 @@ check(game.hearts.left === 0 && GameState.stock_left('revives') === 4 && label.t
   };
   // Когда кнопка видна (HeartsPanel.shop_offered).
   check(HeartsPanel.shop_offered(true, O.AD) && HeartsPanel.shop_offered(true, O.NO_AD) && !HeartsPanel.shop_offered(true, O.FREE)
-    && !HeartsPanel.shop_offered(true, O.STOCK) && !HeartsPanel.shop_offered(true, O.LIMIT) && !HeartsPanel.shop_offered(false, O.AD)
+    && !HeartsPanel.shop_offered(true, O.STOCK) && !HeartsPanel.shop_offered(false, O.AD)
     && !HeartsPanel.shop_offered(false, O.NO_AD), 'shop_offered: только AD / NO_AD и магазин с сердцами');
   fresh_out();
   check(game.hearts.is_out() && hp.visible && (hp.offer === O.AD || hp.offer === O.NO_AD) && GameState.stock_left('revives') === 0,

@@ -3,6 +3,9 @@
 // Сессия 57 (порт): продолжение за купленное — on_stock. Купленное сердце в бесплатные (left) не переносится: попытка
 // живёт на общем запасе GameState, купленные сгорают только от ошибок, несгоревшие остаются на следующие уровни (раньше
 // продолжение брало одно купленное в left, а left на новом уровне снова max — несгоревшее пропадало).
+// Сессия 58 (порт): предела продолжений нет — продолжить можно всегда, когда сердца кончились (за рекламу, за купленные,
+// бесплатное — один раз). Флага revive_max больше нет; параметр revive_max у can_revive / try_revive / try_revive_stock
+// (по умолчанию — без предела) оставлен только для сверки с эталоном Godot (tests/hearts_expected.txt, строки R).
 import { LevelPack } from './level_pack.js';
 import { clampi } from '../core/geom.js';
 
@@ -29,17 +32,17 @@ export class Hearts {
   }
   // Сессия 57: бесплатных нет, но попытка продолжена за купленное (on_stock) — сердца не кончились.
   is_out() { return this.max_hearts > 0 && this.left <= 0 && !this.on_stock; }
-  can_revive(revive_max) { return this.is_out() && this.revives < revive_max; }
+  can_revive(revive_max = Infinity) { return this.is_out() && this.revives < revive_max; }
   can_continue_free(allow) { return allow && !this.free_used; }
   revive(free = false) { this.revives += 1; if (free) this.free_used = true; this.left += 1; }
-  try_revive(revive_max, free, allow_free) {
+  try_revive(free, allow_free, revive_max = Infinity) {
     if (!this.can_revive(revive_max) || (free && !this.can_continue_free(allow_free))) return false;
     this.revive(free);
     return true;
   }
   // Сессия 57: продолжить за купленное (Game.revive, how 'stock'; запас есть — проверяет Game). Запас не списывается и в
-  // бесплатные не переносится — попытка живёт на нём (on_stock); продолжение считается (звёзды, предел revive_max).
-  try_revive_stock(revive_max) {
+  // бесплатные не переносится — попытка живёт на нём (on_stock); продолжение считается (звёзды).
+  try_revive_stock(revive_max = Infinity) {
     if (!this.can_revive(revive_max)) return false;
     this.revives += 1;
     this.on_stock = true;
