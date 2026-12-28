@@ -4,7 +4,8 @@
 // (HudHeader.layout_score_row), справа — шестерёнка (SettingsPanel), слева — кубок (лидеры). В отладочной сборке под
 // «УРОВНЯМИ» — «ЛАБОРАТОРИЯ» (создаётся в коде).
 // Магазин (21.7, сессия 39; в Godot нет): светлая «МАГАЗИН» под «УРОВНЯМИ» (создаётся в коде) — только когда платежи
-// подключены и в каталоге есть наши товары (Shop.is_open()); открывает ShopPanel (тоже из кода). Колонна кнопок
+// подключены и в каталоге есть наши товары, а обучение пройдено (Shop.is_shown(), сессия 55); открывает ShopPanel (тоже
+// из кода). Колонна кнопок
 // (column_layout) остаётся на месте из menu.tscn, пока влезает выше COLUMN_BOTTOM, иначе поднимается целиком.
 // Первый запуск (20.6): меню — первая сцена запуска, но игрок без прогресса его не видит — сразу уровень 1; в Яндекс
 // Играх сначала ждём облако (не дольше FIRST_LAUNCH_CLOUD_WAIT_MS). Решает только меню — первая сцена запуска.
@@ -83,7 +84,7 @@ export class Menu extends Control {
     super();
     this.star_shadow = null;
     this.lab_button = null; // «ЛАБОРАТОРИЯ»; null — сборка не отладочная
-    this.shop_button = null; // «МАГАЗИН» (виден при Shop.is_open())
+    this.shop_button = null; // «МАГАЗИН» (виден при Shop.is_shown())
     this.shop_panel = null; // окно магазина (ShopPanel)
     this.launching = false; // идёт первый запуск: меню скрыто, ждём облако
   }
@@ -126,6 +127,8 @@ export class Menu extends Control {
     TranslationServer.changed.connect(() => this._notification(NOTIFICATION_TRANSLATION_CHANGED), this);
     this._refresh();
     Shop.changed.connect(() => this._sync_shop(true), this);
+    // Сессия 55: магазин — после обучения; облако его прошло или сброс в настройках вернул на уровень 1 — кнопка по ним.
+    GameState.progress_changed.connect(() => this._sync_shop(true), this);
     this._sync_shop(false);
     this.anim.play('idle');
     if (this._claim_launch() && !GameState.has_progress()) {
@@ -376,9 +379,10 @@ export class Menu extends Control {
     return p;
   }
 
-  // «МАГАЗИН» — по Shop.is_open(), колонна — под него. animate: магазин открылся, пока меню на экране, — проявить.
+  // «МАГАЗИН» — по Shop.is_shown() (открыт и обучение пройдено, сессия 55), колонна — под него. animate: магазин
+  // появился, пока меню на экране, — проявить.
   _sync_shop(animate) {
-    const on = Shop.is_open();
+    const on = Shop.is_shown();
     const was = this.shop_button.visible;
     this.shop_button.visible = on;
     if (on !== was || !animate) this._layout_column();
@@ -390,7 +394,7 @@ export class Menu extends Control {
   }
 
   _on_shop_pressed() {
-    if (this._blocked() || !Shop.is_open()) return;
+    if (this._blocked() || !Shop.is_shown()) return;
     Audio.play(Audio.CLICK);
     this.shop_panel.open();
   }

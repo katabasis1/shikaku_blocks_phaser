@@ -40,6 +40,10 @@ export const Shop = {
     if (bridge && typeof bridge.initPayments === 'function') bridge.initPayments();
   },
   is_open() { return Shop.ready && Shop.items().length > 0; },
+  // Сессия 55: магазин показан игроку (кнопки в меню и на уровне, «КУПИТЬ СЕРДЦА» в окне сердец) — открыт и обучение
+  // пройдено (GameState.tutorial_done: на уровнях 1–3 нет ни сердец, ни межстраничной рекламы — покупать нечего).
+  // Покупки при этом засчитываются как всегда (on_purchases / on_purchase не смотрят на обучение).
+  is_shown() { return Shop.is_open() && GameState.tutorial_done(); },
   // Товары магазина в порядке ORDER (только наши id из каталога).
   items() { return Shop.ORDER.filter((id) => Shop.catalog.has(id)).map((id) => Shop.catalog.get(id)); },
   kind_of(id) { return PRODUCTS[id] ? PRODUCTS[id].kind : ''; },

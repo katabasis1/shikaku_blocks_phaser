@@ -103,11 +103,23 @@ check(!sbtn.visible && !panel.visible, 'платежи не ответили —
 game._on_shop_pressed();
 check(!panel.visible && !game.paused, 'скрытая кнопка окно не открывает');
 
-// ---------- 2. Каталог пришёл посреди уровня ----------
+// ---------- 2. Каталог пришёл посреди уровня; сессия 55 — магазин только после обучения ----------
 Shop.attach(br);
 Shop.on_catalog(CATALOG);
 run(2 * DT);
-check(Shop.is_open() && sbtn.visible, 'каталог пришёл посреди уровня — кнопка магазина появилась');
+check(Shop.is_open() && !GameState.tutorial_done() && !Shop.is_shown() && !sbtn.visible,
+  'сессия 55: обучение не пройдено (прогресс — уровень 1) — каталог есть, а кнопки магазина на уровне нет');
+game._on_shop_pressed();
+check(!panel.visible && !game.paused, 'до конца обучения окно магазина не открывается');
+for (let l = 1; l <= 3; l++) GameState.complete_level(l, 3, 300);
+game.start_level(lvl); run(0.5); // победа на уровне 3 -> следующий уровень: start_level сверяет магазин
+if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
+run(0.5);
+check(GameState.level === 4 && GameState.tutorial_done() && Shop.is_shown() && sbtn.visible, 'обучение пройдено (уровень 4) — кнопка магазина появилась');
+GameState.level = 1; GameState.progress_changed.emit(); run(2 * DT); // сброс прогресса в настройках / облако
+check(!sbtn.visible, 'прогресс снова на обучении — кнопка магазина скрыта сразу (progress_changed)');
+GameState.level = 4; GameState.progress_changed.emit(); run(2 * DT);
+check(Shop.is_open() && sbtn.visible, 'каталог пришёл посреди уровня, обучение пройдено — кнопка магазина есть');
 {
   const pr = game.pause_button.get_global_rect(), sr = sbtn.get_global_rect(), W = game.size.x;
   check(sr.size.x === 96 && sr.size.equals(pr.size) && Math.abs(sr.position.y - pr.position.y) < 0.5

@@ -11,7 +11,7 @@ import '../src/scripts_index.js';
 import { load } from '../src/gd/resources.js';
 import { SceneTree } from '../src/gd/node.js';
 import { Window } from '../src/gd/scene.js';
-import { ThemeDB } from '../src/gd/control.js';
+import { ThemeDB, HORIZONTAL_ALIGNMENT_LEFT } from '../src/gd/control.js';
 import { Vector2 } from '../src/gd/math.js';
 import { InputEventMouseButton, MOUSE_BUTTON_LEFT, Viewport } from '../src/gd/input.js';
 import { Time } from '../src/core/env.js';
@@ -24,6 +24,8 @@ import { Transition } from '../src/autoload/transition.js';
 import { Game } from '../src/scenes/game/game.js';
 import { HeartsBar } from '../src/scenes/game/hearts_bar.js';
 import { HeartsPanel } from '../src/scenes/ui/hearts_panel.js';
+import { PillButton } from '../src/scripts/pill_button.js';
+import { TranslationServer, tr } from '../src/core/i18n.js';
 
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) ok++; else { bad++; console.log('FAIL', m); } return !!c; };
@@ -37,6 +39,7 @@ const tick = (dt = DT) => { clock += dt * 1e6; SceneTree.frame(dt); };
 const run = (sec) => { const n = Math.ceil(sec / DT); for (let i = 0; i < n; i++) tick(); };
 GameState.init();
 GameState.reset_progress();
+for (let l = 1; l <= 3; l++) GameState.complete_level(l, 3, 300); // сессия 55: магазин — после обучения
 GameState.reduce_motion = false;
 GameState.learn(0x7fffffff);
 const sounds = [];
@@ -301,6 +304,100 @@ check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.t
   } else check(true, 'тупикового хода нет');
   game.start_level(lvl); run(0.5);
   check(game.hearts.is_limited() && label.visible && label.text === `+${n}`, `снова L${lvl}: «+${n}»`);
+}
+
+// ---------- 11. Сессия 55: «КУПИТЬ СЕРДЦА» в окне «Сердца закончились» ----------
+// Кнопка — сразу под «Продолжить», когда продолжить можно только за рекламу (AD) или никак (NO_AD) и магазин с сердцами
+// показан (обучение пройдено, hearts_5 в каталоге). Ведёт в окно магазина поверх уровня; купил и закрыл — уровень
+// продолжается сам за купленное (без второго окна); не купил — снова окно сердец.
+{
+  const hp = game.hearts_panel, bb = hp.buy_button, O = HeartsPanel.Offer;
+  const fresh_out = () => {
+    while (GameState.spend_stock('revives')) { /* запас — в ноль */ }
+    GameState.clear_attempt(`l:${lvl}`);
+    game.start_level(lvl); run(0.5);
+    if (game.chapter_card.is_shown()) game.chapter_card.dismiss();
+    run(0.3);
+    for (let k = 0; k < MAX && !game.hearts.is_out(); k++) mistake();
+    run(0.5);
+  };
+  // Когда кнопка видна (HeartsPanel.shop_offered).
+  check(HeartsPanel.shop_offered(true, O.AD) && HeartsPanel.shop_offered(true, O.NO_AD) && !HeartsPanel.shop_offered(true, O.FREE)
+    && !HeartsPanel.shop_offered(true, O.STOCK) && !HeartsPanel.shop_offered(true, O.LIMIT) && !HeartsPanel.shop_offered(false, O.AD)
+    && !HeartsPanel.shop_offered(false, O.NO_AD), 'shop_offered: только AD / NO_AD и магазин с сердцами');
+  fresh_out();
+  check(game.hearts.is_out() && hp.visible && (hp.offer === O.AD || hp.offer === O.NO_AD) && GameState.stock_left('revives') === 0,
+    `сердца кончились, запаса нет — окно, предложение ${HeartsPanel.OFFER_KEYS[hp.offer]}`);
+  check(bb.visible && !bb.disabled && bb.text === HeartsPanel.BUY && bb.get_parent() === hp.continue_button.get_parent()
+    && bb.get_index() === hp.continue_button.get_index() + 1 && hp.buy_badge.texture === load(HeartsPanel.BUY_ICON),
+  '«КУПИТЬ СЕРДЦА» видна, сразу под «Продолжить», значок тележки');
+  {
+    const c = hp.continue_button.get_global_rect(), b = bb.get_global_rect(), r = hp.restart_button.get_global_rect(), card = hp.card.get_global_rect();
+    check(b.position.y >= c.end.y && r.position.y >= b.end.y && card.encloses(b) && b.size.x === HeartsPanel.RESTART_MINOR.x,
+      `кнопки не налезают: продолжить …${c.end.y.toFixed(0)}, купить ${b.position.y.toFixed(0)}…${b.end.y.toFixed(0)}, заново ${r.position.y.toFixed(0)}…; окно ${card.position.y.toFixed(0)}…${card.end.y.toFixed(0)}`);
+    check(card.position.y >= 0 && card.end.y <= game.size.y, `окно в экране: ${card.position.y.toFixed(0)}…${card.end.y.toFixed(0)} из ${game.size.y}`);
+  }
+  // Нажал — окно сердец ушло, поверх поля окно магазина, Метрика shop: hearts_out.
+  sounds.length = 0; Analytics.journal.length = 0;
+  click(bb);
+  check(!hp.visible && panel.visible && game.paused && sounds.includes(Audio.CLICK)
+    && Analytics.journal.some((e) => e.goal === 'shop' && e.params.shop === 'hearts_out') && panel.rows.get('hearts_5').row.visible,
+  '«КУПИТЬ СЕРДЦА» — окно магазина поверх уровня (видны сердца), Метрика shop: hearts_out');
+  // Не купил — снова окно сердец, как было.
+  const offer0 = hp.offer;
+  click(panel.done_button); run(0.5);
+  check(!panel.visible && hp.visible && hp.offer === offer0 && bb.visible && game.hearts.is_out() && !game.can_play(),
+    'закрыл магазин без покупки — снова «Сердца закончились» с той же кнопкой');
+  // Купил — закрыл — уровень продолжается сам за купленное.
+  click(bb);
+  click(panel.rows.get('hearts_5').price);
+  Shop.on_purchase({ id: 'hearts_5', ok: true, token: 'hs-out' });
+  run(0.5);
+  check(panel.visible && !hp.visible && GameState.stock_left('revives') === 5, 'купил в окне — окно магазина ещё открыто, запас 5');
+  click(panel.done_button); run(1.0);
+  check(!panel.visible && !hp.visible && !game.paused && game.hearts.left === 1 && GameState.stock_left('revives') === 4
+    && label.visible && label.text === '+4' && game.can_play(),
+  `купил и закрыл — продолжил сам: сердце ${game.hearts.left}, запас ${GameState.stock_left('revives')}, «${label.text}», окна сердец нет`);
+  mistake();
+  check(game.hearts.left === 1 && GameState.stock_left('revives') === 3 && label.text === '+3', 'дальше сперва горит купленное');
+  // Запас пришёл из облака, пока окно открыто, — окно сразу предлагает купленное, кнопки покупки нет.
+  fresh_out();
+  check(hp.visible && bb.visible, 'снова кончились — окно с кнопкой покупки');
+  GameState.add_stock('revives', 5, 'hs-cloud'); tick();
+  check(hp.visible && hp.offer === O.STOCK && !bb.visible && label.text === '+5', `запас пришёл при открытом окне — STOCK (${HeartsPanel.OFFER_KEYS[hp.offer]}), «КУПИТЬ» скрыта`);
+  hp.continue_pressed.emit(); run(1.0);
+  check(!hp.visible && game.hearts.left === 1 && GameState.stock_left('revives') === 4 && game.can_play(), 'продолжил за купленное из облака');
+  // Магазин скрыт (прогресс снова на обучении) или в каталоге нет сердец — кнопки нет.
+  fresh_out();
+  GameState.level = 1; GameState.progress_changed.emit(); tick();
+  check(hp.visible && !bb.visible && !game.can_offer_shop(), 'прогресс на обучении — «КУПИТЬ СЕРДЦА» скрыта');
+  GameState.level = 4; GameState.progress_changed.emit(); tick();
+  check(hp.visible && bb.visible, 'обучение пройдено — снова видна');
+  Shop.on_catalog(CATALOG.filter((c) => c.id !== 'hearts_5')); tick();
+  check(Shop.is_shown() && !game.can_offer_shop() && !bb.visible, 'в каталоге нет сердец — кнопки нет');
+  Shop.on_catalog(CATALOG); tick();
+  check(bb.visible, 'сердца в каталоге вернулись — кнопка есть');
+  // Пока ждём рекламу — кнопка выключена; скрытую не нажать.
+  hp.set_busy(true);
+  check(bb.disabled, 'реклама идёт — «КУПИТЬ СЕРДЦА» выключена');
+  hp.set_busy(false);
+  // Переводы: подпись переведена на 7 языков и влезает.
+  {
+    const saved = TranslationServer.get_locale();
+    const font = bb.get_theme_font('font');
+    for (const loc of ['ru', 'en', 'tr', 'es', 'pt', 'fr', 'de', 'it']) {
+      TranslationServer.set_locale(loc); tick(); tick();
+      const t = bb.caption.text, fs = bb.get_theme_font_size('font_size');
+      const lfs = PillButton.caption_size(font, t, fs, true, bb.size);
+      const lw = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x;
+      const room = bb.size.x - 2.0 * PillButton.FIT_PAD_K * bb.size.y;
+      check(t === tr(HeartsPanel.BUY) && (loc === 'ru' || t !== HeartsPanel.BUY) && lw <= room + 0.5 && lfs >= Math.floor(fs * PillButton.MIN_FONT_K),
+        `${loc}: «${t}» ${lw.toFixed(0)} px при ${lfs}/${fs} (место ${room.toFixed(0)})`);
+      if (lfs !== fs) console.log(`  note ${loc}: «${t}» ужата ${fs} -> ${lfs}`);
+    }
+    TranslationServer.set_locale(saved); tick();
+  }
+  hp.close(); tick();
 }
 
 console.log(`hearts_stock: ok ${ok}, bad ${bad}`);

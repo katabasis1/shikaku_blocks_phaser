@@ -8,6 +8,7 @@
 // В консоль — замеры настоящими шрифтами: название в колонке, описание, цена/«КУПЛЕНО» в кнопке, карточка в экране.
 // Сессия 51: --mode hearts — купленные сердца «+N» у сердец на уровне (см. hearts_shots ниже).
 // Сессия 53: --mode hearts_fit — подгонка «+N» под свободное место (сессия 52) настоящими шрифтами (см. hearts_fit ниже).
+// Сессия 56: --mode hearts_out — окно «Сердца закончились» с «КУПИТЬ СЕРДЦА» (сессия 55; см. hearts_out ниже).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -202,6 +203,53 @@ async function hearts_fit(cdp, fmt, lang) {
   fs.writeFileSync(path.join(out, `${fmt}_${lang}_fit_tight.png`), await cdp.screenshot('png'));
   await cdp.eval(`(() => { const g = window.__shikaku.SceneTree.current_scene; delete g.tray.remaining_count; g.update_hud(); })()`);
 }
+// Сессия 56: --mode hearts_out — окно «Сердца закончились» с «КУПИТЬ СЕРДЦА» (сессия 55) поверх уровня; каталог как от
+// ysdk_glue.js. -> <fmt>_<lang>_out_{ad,skip,noad,shop}.png: за рекламу; с «Пропустить уровень»; реклама недоступна;
+// нажал «КУПИТЬ СЕРДЦА» — окно магазина. В консоль — подписи кнопок настоящими шрифтами, кнопки друг на друга, окно в экране.
+const OUT_MEASURE = `(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, hp = g.hearts_panel, bad = [], info = [];
+  const card = hp.card.get_global_rect(), vp = g.get_global_rect();
+  if (card.position.y < vp.position.y || card.end.y > vp.end.y || card.position.x < vp.position.x || card.end.x > vp.end.x) bad.push('окно вне экрана');
+  const btns = [hp.continue_button, hp.buy_button, hp.restart_button, hp.skip_button].filter((b) => b.visible);
+  for (let i = 1; i < btns.length; i++) { const a = btns[i - 1].get_global_rect(), b = btns[i].get_global_rect();
+    if (b.position.y < a.end.y - 0.5) bad.push(btns[i - 1].name + ' налезает на ' + btns[i].name); }
+  for (const b of btns) { const c = b.caption; if (!c) continue;
+    const fs = c.get_theme_font_size('font_size'), cw = c.get_theme_font('font').get_string_size(c.text, 0, -1, fs).x;
+    const left = c.position.x + (c.size.x - cw) / 2, right = left + cw;
+    info.push(b.name + ' «' + c.text + '» ' + cw.toFixed(0) + ' @' + fs + ' (кнопка ' + b.get_theme_font_size('font_size') + ') ' + left.toFixed(0) + '…' + right.toFixed(0) + ' / ' + b.size.x.toFixed(0));
+    if (left < 8 || right > b.size.x - 8) bad.push(b.name + ': подпись ' + left.toFixed(0) + '…' + right.toFixed(0));
+    if (b === hp.buy_button) { const bx = hp.buy_badge.position.x; if (right > bx + 4) bad.push('подпись «КУПИТЬ» под значком: ' + right.toFixed(0) + ' > ' + bx.toFixed(0)); } }
+  if (!card.encloses(hp.buy_button.get_global_rect()) && hp.buy_button.visible) bad.push('«КУПИТЬ» вне окна');
+  info.push('окно ' + card.position.y.toFixed(0) + '…' + card.end.y.toFixed(0) + ' из ' + vp.end.y.toFixed(0) + '; купить ' + hp.buy_button.visible);
+  return JSON.stringify({ bad, info }); })()`;
+async function hearts_out(cdp, fmt, lang) {
+  await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});
+    S.GameState.learn(0x7fffffff); S.GameState.level = Math.max(S.GameState.level, 12);
+    S.SceneTree.change_scene_to_file('res://scenes/game/game.tscn'); })()`);
+  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.hearts_panel', 60000);
+  await sleep(1500);
+  const open = await cdp.eval(SHOP_SETUP);
+  await cdp.eval(`(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, G = S.GameState;
+    G.shop_paid = new Map(); G.shop_spent = { hints: 0, revives: 0 }; G.clear_attempt('l:12');
+    g.start_level(12); if (g.chapter_card.is_shown()) g.chapter_card.dismiss(); g.update_hud(); })()`);
+  await sleep(1200);
+  const all = [];
+  const shot = async (name, js) => {
+    await cdp.eval(`(() => { const g = window.__shikaku.SceneTree.current_scene, hp = g.hearts_panel, O = hp.constructor.Offer;
+      hp.visible && hp.close(); ${js} })()`);
+    await sleep(1400);
+    fs.writeFileSync(path.join(out, `${fmt}_${lang}_out_${name}.png`), await cdp.screenshot('png'));
+    const m = JSON.parse(await cdp.eval(OUT_MEASURE)); all.push(...m.bad.map((b) => name + ': ' + b));
+    console.log('  ', name, m.info.join(' | '));
+  };
+  await shot('ad', `hp.open(O.AD, g.hearts.max_hearts, false, g.can_offer_shop());`);
+  await shot('skip', `hp.open(O.AD, g.hearts.max_hearts, true, g.can_offer_shop());`);
+  await shot('noad', `hp.open(O.NO_AD, g.hearts.max_hearts, false, g.can_offer_shop());`);
+  await cdp.eval(`(() => { const g = window.__shikaku.SceneTree.current_scene; g.hearts_panel.close(); g.shop_panel.open(); })()`);
+  await sleep(1400);
+  fs.writeFileSync(path.join(out, `${fmt}_${lang}_out_shop.png`), await cdp.screenshot('png'));
+  await cdp.eval('window.__shikaku.SceneTree.current_scene.shop_panel.close()');
+  console.log(fmt, lang, 'hearts_out', 'магазин', open, 'не влезло:', JSON.stringify(all));
+}
 await new Promise((r) => srv.listen(8791, '127.0.0.1', r));
 const cdp = await launch({ port: 9231 });
 await cdp.init_page();
@@ -216,6 +264,7 @@ try {
       if (mode === 'shop') { await shop_shots(cdp, fmt, lang); continue; }
       if (mode === 'hearts') { await hearts_shots(cdp, fmt, lang); continue; }
       if (mode === 'hearts_fit') { await hearts_fit(cdp, fmt, lang); continue; }
+      if (mode === 'hearts_out') { await hearts_out(cdp, fmt, lang); continue; }
       // Свежий запуск открывает обучение (Game): для окна настроек — переход в меню, для паузы — пауза в игре.
       const scene_path = mode === 'pause' ? 'res://scenes/game/game.tscn' : 'res://scenes/menu/menu.tscn';
       await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});

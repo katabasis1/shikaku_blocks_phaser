@@ -3,6 +3,7 @@
 // Формат — JSON от первой фигурной скобки до последней (его читает tools/check_glyphs.py); в комментариях скобок нет.
 export default {
 "Возьми сердце из запаса и продолжай с того же места": {"en": "Take a heart from your stock and continue where you left off", "tr": "Stoğundan bir can al, kaldığın yerden devam et", "es": "Toma un corazón de tu reserva y continúa donde lo dejaste", "pt": "Use um coração da sua reserva e continue de onde parou", "fr": "Prends un cœur dans ta réserve et reprends où tu en étais", "de": "Nimm ein Herz aus deinem Vorrat und mach genau hier weiter", "it": "Prendi un cuore dalla tua scorta e riprendi da dove eri"},
+"КУПИТЬ СЕРДЦА": {"en": "BUY HEARTS", "tr": "CAN SATIN AL", "es": "COMPRAR CORAZONES", "pt": "COMPRAR CORAÇÕES", "fr": "ACHETER DES CŒURS", "de": "HERZEN KAUFEN", "it": "COMPRA CUORI"},
 "МАГАЗИН": {"en": "SHOP", "tr": "MAĞAZA", "es": "TIENDA", "pt": "LOJA", "fr": "BOUTIQUE", "de": "SHOP", "it": "NEGOZIO"},
 "БЕЗ РЕКЛАМЫ": {"en": "NO ADS", "tr": "REKLAMSIZ", "es": "SIN ANUNCIOS", "pt": "SEM ANÚNCIOS", "fr": "SANS PUB", "de": "OHNE WERBUNG", "it": "SENZA PUBBLICITÀ"},
 "Никакой рекламы между уровнями": {"en": "No more ads between levels", "tr": "Bölümler arasında reklam yok", "es": "Sin anuncios entre niveles", "pt": "Sem anúncios entre as fases", "fr": "Plus de pub entre les niveaux", "de": "Keine Werbung mehr zwischen den Levels", "it": "Niente pubblicità tra i livelli"},

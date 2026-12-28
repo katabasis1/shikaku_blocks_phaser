@@ -109,6 +109,7 @@ export class Game extends Control {
     this._return_tween = null;
     this._next_pending = false;
     this._revive_pending = false;
+    this._shop_from_hearts = false; // сессия 55: окно магазина открыто из «Сердца закончились» («КУПИТЬ СЕРДЦА»)
     this._started = false;
     this.chapter_card = null;
     this._card_level = 0;
@@ -156,16 +157,18 @@ export class Game extends Control {
     this.board_area.resized.connect(() => this._layout_board(), this);
     this.hint_button.pressed.connect(() => this.hints.request(), this);
     // Покупка (в т.ч. в окне магазина на уровне), восстановленная или из облака: число на подсказке и «+N» у сердец.
-    GameState.shop_changed.connect(() => { if (this.level_data.pieces) { this.update_hint_badge(); this.update_heart_stock(); } }, this);
+    GameState.shop_changed.connect(() => this._on_stock_changed(), this);
     this.pause_button.pressed.connect(() => this._on_pause_pressed(), this);
     this.pause_panel.closed.connect(() => this._on_resume(), this);
     this.pause_panel.home_pressed.connect(() => this._on_home_pressed(), this);
     this.shop_button.pressed.connect(() => this._on_shop_pressed(), this);
     Shop.changed.connect(() => this._sync_shop(), this);
+    GameState.progress_changed.connect(() => this._sync_shop(), this); // сессия 55: магазин — после обучения
     this.hearts_panel.continue_pressed.connect(() => this._on_hearts_continue(), this);
     this.hearts_panel.restart_pressed.connect(() => this._on_restart_pressed(), this);
     this.hearts_panel.home_pressed.connect(() => this._on_home_pressed(), this);
     this.hearts_panel.skip_pressed.connect(() => this._on_hearts_skip(), this);
+    this.hearts_panel.shop_pressed.connect(() => this._on_hearts_shop(), this);
     this.hearts_bar.puffed.connect((i) => this._on_heart_puffed(i), this);
     this.hearts_bar.last_heart.connect(() => this._on_last_heart(), this);
     this.win_panel.next_pressed.connect(() => this._on_next_pressed(), this);
@@ -249,6 +252,7 @@ export class Game extends Control {
     this.juice.reset();
     this._next_pending = false;
     this._revive_pending = false;
+    this._shop_from_hearts = false;
     this.hearts_panel.close();
     if (this.paused) {
       this.paused = false;
@@ -283,6 +287,7 @@ export class Game extends Control {
       this.chapter_card.show_chapter(n);
     }
     this.update_hud();
+    this._sync_shop(); // сессия 55: обучение пройдено (победа на уровне 3) — магазин с уровня 4
     this.call_deferred('_layout_board');
     // Сессия 49: ушёл с уровня, когда сердца кончились, — над тем же полем снова окно «Сердца закончились».
     if (this.hearts.is_out()) this._on_hearts_out();
@@ -749,7 +754,37 @@ export class Game extends Control {
 
   open_hearts_panel() {
     YSDK.gameplay_stop();
-    this.hearts_panel.open(this.hearts_offer(), this.hearts.max_hearts, this.can_offer_skip());
+    this.hearts_panel.open(this.hearts_offer(), this.hearts.max_hearts, this.can_offer_skip(), this.can_offer_shop());
+  }
+
+  // Сессия 55: «КУПИТЬ СЕРДЦА» в окне — магазин показан (Shop.is_shown: открыт, обучение пройдено) и в нём есть сердца.
+  // Когда именно кнопка видна (AD / NO_AD), решает окно (HeartsPanel.shop_offered).
+  can_offer_shop() { return Shop.is_shown() && Shop.catalog.has('hearts_5'); }
+
+  // «КУПИТЬ СЕРДЦА» (сессия 55): окно сердец уходит, поверх того же поля — окно магазина (open_shop: уровень на паузе).
+  // Купил сердца и закрыл магазин — уровень продолжается сам, за купленное (_on_resume); не купил — снова окно сердец.
+  // Метрика: shop = hearts_out (откуда открыли), дальше как обычно — shop = open, purchase.
+  _on_hearts_shop() {
+    if (this._revive_pending || this.finished || !this.hearts.is_out() || this.paused || !this.can_offer_shop()) return;
+    this._shop_from_hearts = true;
+    this.hearts_panel.close();
+    Analytics.shop('hearts_out');
+    this.open_shop();
+  }
+
+  // GameState.shop_changed: покупка (в т.ч. в окне магазина на уровне), восстановленная или из облака — число на
+  // подсказке и «+N» у сердец сразу. Сессия 55: окно «Сердца закончились» открыто, а купленные сердца пришли (облако)
+  // или кончились — предложение окна по новому запасу (STOCK / AD …), пояснение прежнего предложения — убрать.
+  _on_stock_changed() {
+    if (!this.level_data.pieces) return;
+    this.update_hint_badge();
+    this.update_heart_stock();
+    const hp = this.hearts_panel;
+    if (!hp.visible || hp.busy || this._revive_pending || this.finished || !this.hearts.is_out()) return;
+    const o = this.hearts_offer();
+    if (o === hp.offer) return;
+    hp.note = '';
+    hp.set_offer(o);
   }
 
   // Что предложить в окне (HeartsPanel.offer_for).
@@ -1085,16 +1120,19 @@ export class Game extends Control {
   }
 
   // Магазин с уровня (сессия 48): круглая кнопка справа в шапке, на месте прежней «Заново». Видна, когда магазин
-  // открыт (Shop.is_open: Яндекс Игры, платежи ответили, в каталоге есть наши товары); без неё место справа пустое,
-  // заголовок по центру. Пока окно открыто, уровень на паузе (как с окном паузы): поле и прогресс не трогаются.
+  // показан (Shop.is_shown: Яндекс Игры, платежи ответили, в каталоге есть наши товары, и — сессия 55 — обучение
+  // пройдено: на уровнях 1–3 ни сердец, ни межстраничной рекламы); без неё место справа пустое, заголовок по центру.
+  // Пока окно открыто, уровень на паузе (как с окном паузы): поле и прогресс не трогаются. Окно сердец открыто —
+  // «КУПИТЬ СЕРДЦА» в нём тоже по магазину (set_shop).
   _sync_shop() {
-    const on = Shop.is_open();
+    const on = Shop.is_shown();
     this.shop_button.visible = on;
+    if (this.hearts_panel && this.hearts_panel.visible) this.hearts_panel.set_shop(this.can_offer_shop());
     if (!on && this.shop_panel && this.shop_panel.visible) this.shop_panel.close();
   }
 
   _on_shop_pressed() {
-    if (this.finished || this.paused || this._next_pending || this.hearts_panel.visible || !Shop.is_open()) return;
+    if (this.finished || this.paused || this._next_pending || this.hearts_panel.visible || !Shop.is_shown()) return;
     Audio.play(Audio.CLICK);
     this.open_shop();
   }
@@ -1116,11 +1154,18 @@ export class Game extends Control {
     this.pause_panel.open(SettingsPanel.Mode.PAUSE);
   }
 
+  // Пауза или магазин закрыты. Сердца кончились, пока пауза была открыта, — окно сердец. Сессия 55: магазин открыт из
+  // окна сердец («КУПИТЬ СЕРДЦА») и сердца куплены — сразу продолжить за купленное (+1 сердце, «+N» на одно меньше),
+  // без второго окна «возьми из запаса»; не купил (или продолжений больше нет) — снова окно сердец.
   _on_resume() {
     this.paused = false;
+    const from_hearts = this._shop_from_hearts;
+    this._shop_from_hearts = false;
     if (this.finished) return;
-    if (this.hearts.is_out()) this.open_hearts_panel(); // сердца кончились, пока пауза была открыта
-    else YSDK.gameplay_start();
+    if (this.hearts.is_out()) {
+      if (from_hearts && this.hearts_offer() === HeartsPanel.Offer.STOCK && this.revive(false, 'stock')) YSDK.gameplay_start();
+      else this.open_hearts_panel();
+    } else YSDK.gameplay_start();
   }
 }
 

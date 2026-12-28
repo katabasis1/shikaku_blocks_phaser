@@ -6,7 +6,12 @@
 // Окно ничего не решает само: что предложить — offer_for, что делать после рекламы — after_ad (модель
 // tools/hearts_model.py, строки W и D эталона tests/hearts_expected.txt). Пока идёт реклама (set_busy) кнопки
 // выключены. Esc окно не закрывает. Звук клика у «Продолжить», «Пропустить уровень» и «В меню» — окно, у «Заново» — Game.
-import { Control } from '../../gd/control.js';
+// Сессия 55 (порт, в Godot нет): «КУПИТЬ СЕРДЦА» (светлая 400×80 со значком тележки, создаётся в коде) — сразу под
+// «Продолжить»; ведёт в магазин (shop_pressed — Game открывает окно магазина поверх уровня). Видна, когда магазин показан
+// и в нём есть сердца (shop, open(…, can_shop)), а продолжить можно только за рекламу или нельзя никак (shop_offered:
+// AD / NO_AD): бесплатное или из запаса — без покупки, LIMIT — купленное этой попытке уже не поможет.
+import { Control, TextureRect, MOUSE_FILTER_IGNORE, FOCUS_NONE, EXPAND_IGNORE_SIZE, STRETCH_KEEP_ASPECT_CENTERED } from '../../gd/control.js';
+import { load } from '../../gd/resources.js';
 import { NOTIFICATION_TRANSLATION_CHANGED } from '../../gd/node.js';
 import { register_script } from '../../gd/scene.js';
 import { Vector2 } from '../../gd/math.js';
@@ -15,7 +20,7 @@ import { TranslationServer, tr } from '../../core/i18n.js';
 import { Audio } from '../../autoload/audio.js';
 import { SoftShadow } from '../../scripts/soft_shadow.js';
 import { CandyButton } from '../../scripts/candy_button.js';
-import { Tone } from '../../scripts/pill_button.js';
+import { PillButton, Tone } from '../../scripts/pill_button.js';
 import { SettingsPanel } from './settings_panel.js';
 import { HeartsBar } from '../game/hearts_bar.js';
 
@@ -30,6 +35,8 @@ const After = { REVIVE: 0, NOTE_CLOSED: 1, FREE: 2, NOTE_FAILED: 3 };
 const NOTE_CLOSED = 'Сердце дают, если досмотреть рекламу до конца'; // msgid
 const NOTE_FAILED = 'Реклама не загрузилась. Попробуй ещё раз или начни заново'; // msgid
 const NOTE_SKIP_CLOSED = 'Уровень пропускается, если досмотреть рекламу до конца'; // msgid
+const BUY = 'КУПИТЬ СЕРДЦА'; // msgid (сессия 55)
+const BUY_ICON = 'res://assets/icons/shop.png';
 const RESTART_MINOR = new Vector2(400.0, 80.0);
 const RESTART_MAIN = new Vector2(400.0, 110.0);
 const MINOR_FONT = 30;
@@ -42,6 +49,7 @@ export class HeartsPanel extends Control {
   // Имена значений (как Offer.keys() / After.keys() в Godot).
   static OFFER_KEYS = Object.keys(Offer); static AFTER_KEYS = Object.keys(After);
   static NOTE_CLOSED = NOTE_CLOSED; static NOTE_FAILED = NOTE_FAILED; static NOTE_SKIP_CLOSED = NOTE_SKIP_CLOSED;
+  static BUY = BUY; static BUY_ICON = BUY_ICON;
   static RESTART_MINOR = RESTART_MINOR; static RESTART_MAIN = RESTART_MAIN; static MINOR_FONT = MINOR_FONT;
   static BADGE_SHAPE = BADGE_SHAPE; static BADGE_ROUND = BADGE_ROUND;
 
@@ -51,10 +59,12 @@ export class HeartsPanel extends Control {
     this.restart_pressed = new Signal();
     this.home_pressed = new Signal();
     this.skip_pressed = new Signal();
+    this.shop_pressed = new Signal(); // «КУПИТЬ СЕРДЦА» (сессия 55)
     this.offer = Offer.AD;
     this.busy = false;  // ждём рекламу: кнопки выключены
     this.note = '';     // пояснение вместо обычного (msgid; '' — по предложению)
     this.skip = false;  // кнопка «Пропустить уровень» есть
+    this.shop = false;  // магазин с сердцами есть: «КУПИТЬ СЕРДЦА» при AD / NO_AD (shop_offered)
   }
 
   _ready() {
@@ -70,20 +80,55 @@ export class HeartsPanel extends Control {
     this.skip_button = n('%SkipButton');
     this.skip_badge = n('%SkipAdBadge');
     this.home_button = n('%HomeButton');
+    this.buy_button = this._make_buy_button();
+    this.buy_badge = this.buy_button.get_node('BuyBadge');
 
     this.hide();
     this.continue_button.pressed.connect(() => this._on_continue_pressed(), this);
     this.restart_button.pressed.connect(() => this._on_restart_pressed(), this);
     this.home_button.pressed.connect(() => this._on_home_pressed(), this);
     this.skip_button.pressed.connect(() => this._on_skip_pressed(), this);
+    this.buy_button.pressed.connect(() => this._on_buy_pressed(), this);
     this.card.resized.connect(() => this._on_card_resized(), this);
-    for (const badge of [this.ad_badge, this.skip_badge]) {
+    for (const badge of [this.ad_badge, this.skip_badge, this.buy_badge]) {
       badge.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;
       SoftShadow.attach(badge, BADGE_SHAPE, BADGE_ROUND, new Vector2(0.0, CandyButton.BADGE_SHADOW_OFFSET),
         CandyButton.BADGE_SHADOW_BLUR, CandyButton.BADGE_SHADOW_STRENGTH);
     }
     TranslationServer.changed.connect(() => this._notification(NOTIFICATION_TRANSLATION_CHANGED), this);
   }
+
+  // «КУПИТЬ СЕРДЦА» — сразу под «Продолжить», как «Заново» (светлая RESTART_MINOR, шрифт MINOR_FONT); в углу — значок
+  // тележки (как значок рекламы у «Продолжить»): кнопка ведёт в магазин. Скрыта, пока не shop_offered.
+  _make_buy_button() {
+    const b = new PillButton();
+    b.name = 'BuyButton';
+    b.tone = Tone.LIGHT;
+    b.focus_mode = FOCUS_NONE;
+    b.custom_minimum_size = RESTART_MINOR.clone();
+    b.size_flags_horizontal = this.restart_button.size_flags_horizontal;
+    b.add_theme_font_size_override('font_size', MINOR_FONT);
+    b.text = BUY;
+    b.visible = false;
+    const badge = new TextureRect();
+    badge.name = 'BuyBadge';
+    badge.mouse_filter = MOUSE_FILTER_IGNORE;
+    badge.texture = load(BUY_ICON);
+    badge.expand_mode = EXPAND_IGNORE_SIZE;
+    badge.stretch_mode = STRETCH_KEEP_ASPECT_CENTERED;
+    badge.anchor_left = 1; badge.anchor_right = 1;
+    badge.offset_left = -30; badge.offset_top = -30; badge.offset_right = 30; badge.offset_bottom = 30;
+    badge.grow_horizontal = 0;
+    b.add_child(badge);
+    const box = this.continue_button.get_parent();
+    box.add_child(b);
+    box.move_child(b, this.continue_button.get_index() + 1);
+    return b;
+  }
+
+  // «КУПИТЬ СЕРДЦА» в окне (сессия 55): магазин с сердцами есть (shop_on), а продолжить можно только за рекламу (AD)
+  // или нельзя никак (NO_AD). FREE и STOCK продолжают без покупки, LIMIT — продолжений больше нет, покупка не поможет.
+  static shop_offered(shop_on, as_offer) { return !!shop_on && (as_offer === Offer.AD || as_offer === Offer.NO_AD); }
 
   // Что предложить (модель — offer_for в tools/hearts_model.py).
   static offer_for(can_revive, ad_available, can_free) {
@@ -115,11 +160,13 @@ export class HeartsPanel extends Control {
     return 'Продолжений на этом уровне больше нет. Начни заново — с полными сердцами'; // msgid
   }
 
-  // Показать окно: предложение as_offer, сердец на попытку n_hearts (все пустые); can_skip — есть «Пропустить уровень».
-  open(as_offer, n_hearts, can_skip = false) {
+  // Показать окно: предложение as_offer, сердец на попытку n_hearts (все пустые); can_skip — есть «Пропустить уровень»;
+  // can_shop — магазин с сердцами есть (сессия 55; кнопка — по shop_offered).
+  open(as_offer, n_hearts, can_skip = false, can_shop = false) {
     this.busy = false;
     this.note = '';
     this.skip = !!can_skip;
+    this.shop = !!can_shop;
     this.hearts_row.custom_minimum_size = HeartsBar.row_size(n_hearts);
     this.hearts_row.show_hearts(0, n_hearts);
     this.hearts_row.visible = n_hearts > 0;
@@ -136,6 +183,8 @@ export class HeartsPanel extends Control {
 
   set_offer(as_offer) { this.offer = as_offer; this._sync(); }
   set_skip(on) { this.skip = !!on; this._sync(); }
+  set_shop(on) { this.shop = !!on; this._sync(); }
+  buy_shown() { return HeartsPanel.shop_offered(this.shop, this.offer); }
   set_note(msgid) { this.note = msgid; this._sync(); }
   set_busy(on) { this.busy = !!on; this._sync(); }
   can_continue() { return this.offer === Offer.AD || this.offer === Offer.FREE || this.offer === Offer.STOCK; }
@@ -149,6 +198,8 @@ export class HeartsPanel extends Control {
     if (cont) this.restart_button.add_theme_font_size_override('font_size', MINOR_FONT);
     else this.restart_button.remove_theme_font_size_override('font_size');
     this.skip_button.visible = this.skip;
+    this.buy_button.visible = this.buy_shown();
+    this.buy_button.disabled = this.busy;
     this.continue_button.disabled = this.busy;
     this.restart_button.disabled = this.busy;
     this.skip_button.disabled = this.busy;
@@ -194,6 +245,12 @@ export class HeartsPanel extends Control {
     if (this.busy || !this.skip) return;
     Audio.play(Audio.CLICK);
     this.skip_pressed.emit();
+  }
+
+  _on_buy_pressed() {
+    if (this.busy || !this.buy_shown()) return;
+    Audio.play(Audio.CLICK);
+    this.shop_pressed.emit();
   }
 
   _on_card_resized() { this.card.pivot_offset = this.card.size.mul(0.5); }

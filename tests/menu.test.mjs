@@ -229,7 +229,7 @@ GameState.reset_progress();
       && t.play >= 590 + 16 && (!lab || t.lab - t.shop === Menu.SHOP_RECT.size.y + 20), `колонна с магазином${lab ? ' и «ЛАБОРАТОРИЕЙ»' : ''}: ${J(t)}`);
   }
   GameState.reduce_motion = false;
-  GameState.complete_level(1, 3, 300);
+  for (let l = 1; l <= 3; l++) GameState.complete_level(l, 3, 300); // сессия 55: магазин — после обучения
   menu = await new_menu();
   const sb = menu.shop_button, panel = menu.shop_panel;
   const col = () => [menu.play_button, menu.daily_button, menu.levels_button, sb, menu.lab_button].filter((b) => b && b.visible).map((b) => b.position.y);
@@ -296,6 +296,21 @@ GameState.reset_progress();
     }
     TranslationServer.set_locale(saved);
     await frames(1);
+  }
+  // Сессия 55: обучение не пройдено — «МАГАЗИНА» нет (на уровнях 1–3 ни сердец, ни рекламы); прошёл — есть; сброс
+  // прогресса (или облако) — по progress_changed сразу.
+  {
+    check(Shop.is_open() && sb.visible, 'перед проверкой обучения магазин открыт и виден');
+    GameState.level = 2; GameState.progress_changed.emit(); await frames(1);
+    check(!GameState.tutorial_done() && !sb.visible && J(col()) === J(want(false)),
+      `обучение не пройдено (уровень 2) — «МАГАЗИНА» нет, колонна как в menu.tscn: ${col()}`);
+    sb.pressed.emit(); menu._on_shop_pressed();
+    check(!panel.visible, 'до конца обучения окно магазина не открывается');
+    const m3 = await new_menu();
+    check(!m3.shop_button.visible, 'новое меню до конца обучения — без «МАГАЗИНА»');
+    m3.queue_free(); await frames(1);
+    GameState.level = 4; GameState.progress_changed.emit(); await frames(1);
+    check(GameState.tutorial_done() && sb.visible && J(col()) === J(want(true)), `обучение пройдено (уровень 4) — «МАГАЗИН» есть: ${col()}`);
   }
   menu.queue_free();
   await frames(1);
