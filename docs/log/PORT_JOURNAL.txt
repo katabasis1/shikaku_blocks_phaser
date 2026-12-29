@@ -1408,3 +1408,75 @@ art/icons/raw, promo/cover_800x470_notext.png. База патча — source/sh
   до звёзд кружка выше 5,5 px (под курсором ≥ 2), до тени плашки главы 7 px у текущего (под курсором ≥ 1).
   Новый тест tests/map_crown.test.mjs (PNG атласа читается zlib, контуры — альфа > 26), MapPath.star_rect вынесен из
   _draw_stars. В map.test: шаг с CROWN_GAP, rise(61), корона под курсором. 38/38 тестов зелёные. Снимки — qa/map_s61/.
+
+=== СЕССИЯ 62 (28.12.2026, ~21:50 МСК, «продолжи — окно „Глава пройдена“, альбом, достижения»): 22.3 ===
+Pod снова новый и пустой (vlt_tCyvJFPrCbcmLl). На этот раз zip репозитория (12,6 МБ) инструмент загрузки взял целиком:
+source/shikaku_blocks_phaser-main_2026-12-28_ca39693.zip (main ca39693 = сессия 61, корона над кружком), Godot zip, vendor
+(phaser, eventemitter3, chrome-aws-lambda) — по шапке tools/restore_pod.sh; restore_pod.sh отработал (15 с).
+План 22.3 (принят пользователем в сессии 61: +3 подсказки за главу, альбом — кнопка с кубком в меню):
+1) достижения и награды глав в GameState (из уже сохранённого прогресса, задним числом), без смены лидерборда;
+2) окно «Глава пройдена» после победы на последнем уровне главы: номер главы, награда +3 подсказки (в запас);
+3) альбом наград: кнопка с кубком в меню -> окно со списком глав (печати пройденных) и достижений (100 уровней,
+   50 на три звезды, серия 7 дней …); 4) тексты на 8 языков; 5) тесты; 6) сборка, smoke, архив, патч, документация.
+- [сессия 62, шаг 1] В POD: значок кнопки альбома — art/icons/album.png (256; белая леденцовая кнопка, фиолетовая медаль
+  со звездой на ленте; кубок уже у лидеров — две кнопки с кубком путали бы). Нейросеть на белом фоне (вложение —
+  лист trophy/settings/home/medal_gold/shop/crown: qa/s62/ref_sheet.png), оригинал — art_source/album_icon_raw.png;
+  фон вырезан по тёмному контуру -> art/icons/raw/album.png (круг выровнен растяжкой по ширине 2,8 %).
+  tools/make_port_icons.py: ROUND + album (no_ads/shop/globe/chevron — байт в байт прежние); атлас пересобран
+  (build_assets.py … atlas): public/assets/icons.{png,webp,json}, кадров 46.
+- [сессия 62, шаг 2] (записано в шаге 3 — агент прошлого ответа не успел) В POD: src/autoload/game_state.js — награда
+  за главу: CHAPTER_HINTS 3, токен журнала покупок 'chapter:N' (вид hints), _grant_chapters() в complete_level,
+  skip_level, при загрузке (задним числом) и при слиянии с облаком (+ shop_changed); chapters_done(level),
+  chapter_rewarded(c); album_seen (Set, только settings.cfg, ALBUM_SEEN_MAX 200) + set_album_seen(ids). Новый
+  src/scripts/album.js — Album: состояние глав (DONE / CURRENT k/длина / LOCKED), 6 достижений (levels 100/500,
+  stars 50/250, streak 7/30 — лучшая серия задачи дня), unlocked_ids / new_ids / has_new / mark_seen. Значок
+  art/icons/flame.png (raw/flame.png), make_port_icons.py, атлас пересобран — 47 кадров. Код не запускался.
+  Решения при «продолжи» без ответа: медаль на кнопке альбома, 6 достижений как в плане, цель Метрики chapter_done
+  добавить, подпись серии «ЗАДАЧ ДНЯ ПОДРЯД».
+- [сессия 62, шаг 3] (~22:50 МСК) Песочница новая: setup_env.sh OK. Дальше: тесты нового кода, окна, кнопка, тексты.
+- [сессия 62, шаг 3, итог] (записано в шаге 4 — агент прошлого ответа не успел) В POD: src/scripts/chapter_medal.js —
+  ChapterMedal, круглый медальон главы (стиль плашек глав карты): DONE — цвет главы, номер, корона сверху; CURRENT —
+  бледный, «k/длина»; LOCKED — белый полупрозрачный, замок; красная точка «новое». Общий для окна и альбома.
+  src/scenes/ui/chapter_panel.js + src/scenes_data/scenes_ui_chapter_panel.js — окно «ГЛАВА N ПРОЙДЕНА!»: медальон,
+  название главы её цветом, плашка «+3 ПОДСКАЗКИ» (нет, если награда уже была начислена раньше), «В запасе: N»,
+  ДАЛЕЕ (Enter), конфетти и золотой залп; ширина как у магазина. Не запускалось, к игре не подключено; цель Метрики
+  chapter_done в analytics.js ещё не добавлена (вызов упадёт).
+- [сессия 62, шаг 4] (~00:15 МСК 29.12) Песочница новая: setup_env.sh OK. План шага: цель chapter_done в analytics.js,
+  подключить ChapterPanel к Game (ДАЛЕЕ на последнем уровне главы / пропуск / после «Переиграть»), тесты, снимок.
+  - В POD: analytics.js — Analytics.chapter_done(chapter, rewarded) -> цель chapter_done { N: reward | again }.
+    game.js — ChapterPanel (CHAPTER_SCENE) под окном магазина; _chapter_before/_chapter_after вокруг complete_level и
+    skip_level; _chapter_pending (держится при «Переиграть» того же уровня); _on_next_pressed -> _open_chapter (окно
+    победы прячется) -> «ДАЛЕЕ» окна -> _advance (межстраничная, следующий уровень); после пропуска — окно сразу, ДАЛЕЕ ->
+    следующий уровень без межстраничной. scripts_index.js + res_index.js (gen_res_index.py). port_texts.js — «ГЛАВА %d
+    ПРОЙДЕНА!», «+%d ПОДСКАЗКИ» на 7 языков (check_glyphs OK).
+  - В POD: tests/chapter_panel.test.mjs (47 проверок, зелёный): окно после «ДАЛЕЕ» на 60, щелчок «ДАЛЕЕ» окна ->
+    межстраничная и 61; L61 и переигровка 60 при уровне 80 — окна нет; после сброса — без плашки, again, «Переиграть»
+    ждёт, Enter; пропуск 100 — окно сразу, без межстраничной; задача дня — нет; de/ru. Остальные 38 тестов зелёные.
+  - В POD: tools/ui_shot.mjs --mode chapter (+ CH_MEASURE): снимки phone ru/de, desktop, mini — всё влезает (заголовок
+    463/560 @42, de 455/560 @38; карточка 226…1054 из 1280). Снимки — в файлах беседы (shots/), не в Pod.
+    HANDOFF.txt — строка о состоянии сессии 62. 39/39 тестов.
+  - [сессия 62, шаг 4, итог] Окно главы готово и подключено. Дальше (шаг 5): окно альбома (album_panel.js + сцена,
+    ChapterMedal ×10 + 6 достижений из album.js), кнопка альбома в меню слева под лидерами с красной точкой
+    (Album.has_new / Album.mark_seen), тексты альбома на 7 языков, тесты, снимки; потом сборка, архив, патч,
+    CHANGELOG/VERSION.
+- [сессия 62, шаг 5] (~00:30 МСК 29.12) План: окно альбома (album_panel.js + сцена), кнопка в меню с красной точкой,
+  тексты альбома, тесты, снимки.
+  - В POD: src/scenes/ui/album_panel.js (AlbumPanel, AlbumBar) + src/scenes_data/scenes_ui_album_panel.js (рукописная):
+    «АЛЬБОМ», «ГЛАВЫ k/10» + 10 медальонов (2×5, d 84, названия ужимаются до 108), «ДОСТИЖЕНИЯ k/6» + 6 плиток (2×3,
+    180×150: иконка+цель, подпись до 2 строк, полоска, «v/цель»; полученное — золото), точки «новое» по Album.new_ids
+    на момент открытия, open() -> Album.mark_seen() -> сигнал seen; ГОТОВО / Esc. menu.js — AlbumButton (CandyButton,
+    album.png) под LeadersButton (зазор 16), точка badge.png (meta badge_d 34) = Album.has_new(), _blocked и
+    _unhandled_input учитывают окно, ui_nodes. scripts_index, res_index, port_texts (6 строк × 7 языков, глифы OK).
+    tests: candy (5 кнопок-конфет), menu (надписи окна альбома). 39/39 зелёные.
+  - Снимки (ui_shot --mode album, новый): названия под медальонами ужимались до 12 px (ТУМАННОСТЬ, MITTERNACHT) —
+    ВМЕСТО НИХ строка выбранной главы «ГЛАВА N · НАЗВАНИЕ» (Chapters.HEAD) под медальонами, выбор — щелчок по
+    медальону (gui_input), при открытии — текущая; выбранный крупнее (SELECT_SCALE 1.14; медальон в простом Control —
+    контейнер сбрасывает масштаб детей). tests/album_panel.test.mjs (80 проверок, зелёный).
+- [сессия 62, шаг 6] (~09:20 МСК 29.12) Песочница новая: setup_env.sh OK, 40/40 тестов. Снимки альбома (ui_shot
+  --mode album) — phone ru/de/en/es/fr/it/pt/tr, desktop ru, mini ru: всё влезает (pt «серия» ужимается до 16), окно
+  150…1130 из 1280, кнопка альбома (24,148) 96×96 под лидерами. Снимки — Pod qa/album_s62/. Дальше: VERSION/CHANGELOG,
+  сборка, smoke, pay_e2e, архив, патч, HANDOFF.
+- [сессия 62, шаг 6, итог] В POD: CHANGELOG.txt (1.0.0 ещё не выпущен — VERSION не поднят, два пункта: конец главы,
+  альбом), PLAN.txt (22.3 [x], 22.3b для пользователя), HANDOFF.txt. Сборка dist и dist_dbg, smoke_boot OK обе,
+  pay_e2e 49/49. Архив release/shikaku_blocks_phaser_2026-12-29_chapter_album.zip; патч
+  patches/chapter_album_vs_github_ca39693_2026-12-29.patch (git apply --check чисто). Сессия 62 закончена.

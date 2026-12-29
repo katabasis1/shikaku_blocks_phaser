@@ -7,6 +7,14 @@ Godot (assets/icons). Сессия 43.
                 прорезями и двумя колёсами (как pause/home). Исходник — art/icons/raw/shop.png: нейросеть на белом фоне
                 (вложение — лист pause/restart/home/settings/no_ads/hint из атласа), фон вырезан по тёмному контуру
                 кнопки (всё снаружи залитого контура — прозрачное, кайма 3 px — альфа по яркости, цвет контура).
+  album   256 — кнопка альбома наград в меню (сессия 62, 22.3): белая леденцовая кнопка, фиолетовая медаль со звездой
+                на ленте-«галочке» (кубок занят лидерами). Исходник — art/icons/raw/album.png: нейросеть на белом фоне
+                (вложение — лист trophy/settings/home/medal_gold/shop/crown, оригинал — Pod art_source/album_icon_raw.png),
+                фон вырезан по тёмному контуру, как у shop; круг выровнен растяжкой по ширине на 2,8 %.
+  flame   128 — огонь достижений «серия дней» в альбоме (сессия 62): оранжевое леденцовое пламя с жёлтой серединой и
+                тёмным контуром, как star/heart. Исходник — art/icons/raw/flame.png: нейросеть сразу с прозрачным фоном
+                (вложение — лист album/badge/trophy/star/hint/crown/lock/node_*/medal_*/home/heart из атласа); обработка
+                та же, что у круглых (clean, самая длинная сторона — BTN_K стороны).
   globe   128 — глобус таблетки выбора языка (LanguagePicker): плоская сетка цветом INK — кольцо, средний меридиан,
                 меридиан-эллипс, экватор и две параллели-дуги (выпуклые к экватору). Одна толщина линий, круглые концы,
                 концы внутренних линий — на осевой кольца (не вылезают за него). Векторный исходник — art/icons/globe.svg
@@ -35,7 +43,8 @@ RAW = os.path.join(ROOT, 'art', 'icons', 'raw')
 OUT = os.path.join(ROOT, 'art', 'icons')
 
 BTN_K = 240 / 256          # диаметр круга / сторона PNG (как BTN_D / N у кнопок Godot: 8 px поля на 256)
-ROUND = {'no_ads': 256, 'shop': 256}
+ROUND = {'no_ads': 256, 'shop': 256, 'album': 256}
+FREE = {'flame': 128}       # не круглые: самая длинная сторона детали — BTN_K стороны PNG (сессия 62)
 INK = (0x6A, 0x42, 0xE4)   # чернила светлой таблетки (PillButton.TONES[LIGHT])
 
 # Глобус-сетка (сессия 43, по образцу пользователя). Доли — от стороны картинки / от радиуса осевой кольца Rc.
@@ -204,7 +213,7 @@ def write_text(path, text):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, n in ROUND.items():
+    for name, n in {**ROUND, **FREE}.items():
         round_icon(name, n).save(os.path.join(OUT, name + '.png'), optimize=True)
     globe_png().save(os.path.join(OUT, 'globe.png'), optimize=True)
     write_text(os.path.join(OUT, 'globe.svg'), globe_svg())

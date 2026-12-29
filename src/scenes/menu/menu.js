@@ -14,7 +14,7 @@
 // Отличия от GDScript: static var -> статические поля Menu; _on_resized -> _on_menu_resized (имя занято Control —
 // перекрытие ломало сигнал resized у самого меню); NOTIFICATION_TRANSLATION_CHANGED — через TranslationServer.changed;
 // await process_frame -> SceneTree.next_frame().
-import { Control, FOCUS_NONE } from '../../gd/control.js';
+import { Control, TextureRect, FOCUS_NONE, HORIZONTAL_ALIGNMENT_CENTER, EXPAND_IGNORE_SIZE, STRETCH_SCALE } from '../../gd/control.js';
 import { NOTIFICATION_TRANSLATION_CHANGED, SceneTree } from '../../gd/node.js';
 import { register_script } from '../../gd/scene.js';
 import { Rect2, Vector2 } from '../../gd/math.js';
@@ -38,6 +38,9 @@ import { SettingsPanel } from '../ui/settings_panel.js';
 import { StreakPanel } from '../ui/streak_panel.js';
 import { HeartsPanel } from '../ui/hearts_panel.js';
 import '../ui/shop_panel.js'; // регистрирует ShopPanel (res://scenes/ui/shop_panel.gd)
+import '../ui/album_panel.js'; // регистрирует AlbumPanel (res://scenes/ui/album_panel.gd), сессия 62
+import { CandyButton } from '../../scripts/candy_button.js';
+import { Album } from '../../scripts/album.js';
 import { Shop } from '../../autoload/shop.js';
 import { load } from '../../gd/resources.js';
 import { Color } from '../../core/color.js';
@@ -61,6 +64,11 @@ const SHOP_FONT = 44;
 const SHOP_GAP = 20.0;
 const LAB_GAP = 20.0;
 const SHOP_SCENE = 'res://scenes/ui/shop_panel.tscn';
+// Сессия 62 (22.3): альбом — круглая кнопка с медалью под «Лидерами» (зазор ALBUM_GAP, тот же размер), красная точка
+// (badge.png, диаметр ALBUM_DOT) — в альбоме есть новое, ещё не просмотренное (Album.has_new).
+const ALBUM_SCENE = 'res://scenes/ui/album_panel.tscn';
+const ALBUM_GAP = 16.0;
+const ALBUM_DOT = 34.0;
 // Появление «МАГАЗИНА» (каталог пришёл, пока меню на экране), с.
 const SHOP_FADE = 0.25;
 // Счёт в верхнем ряду — размер шрифта (у шапки игры 38: здесь он один в ряду).
@@ -74,7 +82,7 @@ export class Menu extends Control {
   static GAME_SCENE = GAME_SCENE; static MAP_SCENE = MAP_SCENE; static LEADERS_SCENE = LEADERS_SCENE;
   static LAB_RECT = LAB_RECT; static LAB_FONT = LAB_FONT; static SCORE_SIZE = SCORE_SIZE;
   static COLUMN_TOP = COLUMN_TOP; static COLUMN_BOTTOM = COLUMN_BOTTOM; static SHOP_RECT = SHOP_RECT; static SHOP_FONT = SHOP_FONT;
-  static SHOP_FADE = SHOP_FADE;
+  static SHOP_FADE = SHOP_FADE; static ALBUM_GAP = ALBUM_GAP;
   static FIRST_LAUNCH_CLOUD_WAIT_MS = FIRST_LAUNCH_CLOUD_WAIT_MS; static FIRST_LAUNCH_REVEAL = FIRST_LAUNCH_REVEAL;
   // Первая сцена этого запуска уже была (решение о первом запуске — один раз за запуск).
   static _launch_checked = false;
@@ -87,6 +95,9 @@ export class Menu extends Control {
     this.lab_button = null; // «ЛАБОРАТОРИЯ»; null — сборка не отладочная
     this.shop_button = null; // «МАГАЗИН» (виден при Shop.is_shown())
     this.shop_panel = null; // окно магазина (ShopPanel)
+    this.album_button = null; // кнопка альбома (CandyButton), точка «новое» — album_dot; окно — album_panel (AlbumPanel)
+    this.album_dot = null;
+    this.album_panel = null;
     this.launching = false; // идёт первый запуск: меню скрыто, ждём облако
   }
 
@@ -117,6 +128,9 @@ export class Menu extends Control {
     if (OS.is_debug_build()) this.lab_button = this.make_lab_button();
     this.shop_button = this.make_shop_button();
     this.shop_panel = this.make_shop_panel();
+    this.album_button = this.make_album_button();
+    this.album_panel = this.make_album_panel();
+    this._sync_album_dot();
     // Наведение и курсор-«рука»; масштаб «Играть» ведёт дыхание (анимация idle) — ей только курсор.
     Desktop.add_hover_all(this, [this.play_button]);
     // Колонна одна в обеих раскладках, но режим помним: игра начнёт с него (гистерезис).
@@ -176,7 +190,7 @@ export class Menu extends Control {
 
   // Всё меню поверх фона: колонна, счёт, шестерёнка, кубок (первый запуск их прячет).
   ui_nodes() {
-    return [this.content, this.score_row, this.settings_button, this.leaders_button];
+    return [this.content, this.score_row, this.settings_button, this.leaders_button, this.album_button].filter((x) => x);
   }
 
   set_ui_visible(on) {
@@ -189,7 +203,7 @@ export class Menu extends Control {
 
   // Enter — «Играть». Открытые настройки ловят ввод сами; в первый запуск меню скрыто — Enter не действует.
   _unhandled_input(event) {
-    if (this.launching || this.streak_panel.visible || this.shop_panel.visible) return;
+    if (this.launching || this.streak_panel.visible || this.shop_panel.visible || this.album_panel.visible) return;
     if (Desktop.key_pressed(event, KEY_ENTER) || Desktop.key_pressed(event, KEY_KP_ENTER)) {
       this.get_viewport().set_input_as_handled();
       this._on_play_pressed();
@@ -207,6 +221,59 @@ export class Menu extends Control {
     this.levels_button.subtitle = Menu.chapter_subtitle(GameState.level);
     this.score_label.text = HudHeader.format_score(GameState.total_score);
     this._layout_score();
+    this._sync_album_dot();
+  }
+
+  // --- Альбом (сессия 62, 22.3) ---------------------------------------------------------
+
+  // Кнопка под «Лидерами»: тот же размер, лицо — album.png; точка — значок CandyButton (meta badge_d).
+  make_album_button() {
+    const lb = this.leaders_button;
+    const b = new CandyButton();
+    b.name = 'AlbumButton';
+    b.theme_type_variation = 'CandyButton';
+    b.focus_mode = FOCUS_NONE;
+    b.icon = load('res://assets/icons/album.png');
+    b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER;
+    b.expand_icon = true;
+    const dot = new TextureRect();
+    dot.name = 'Dot';
+    dot.texture = load('res://assets/icons/badge.png');
+    dot.expand_mode = EXPAND_IGNORE_SIZE;
+    dot.stretch_mode = STRETCH_SCALE;
+    dot.set_meta('badge_d', ALBUM_DOT);
+    dot.visible = false;
+    b.add_child(dot);
+    this.album_dot = dot;
+    const h = lb.offset_bottom - lb.offset_top;
+    b.offset_left = lb.offset_left;
+    b.offset_right = lb.offset_right;
+    b.offset_top = lb.offset_bottom + ALBUM_GAP;
+    b.offset_bottom = lb.offset_bottom + ALBUM_GAP + h;
+    b.pivot_offset = lb.pivot_offset.clone();
+    this.add_child(b);
+    this.move_child(b, lb.get_index() + 1);
+    b.pressed.connect(() => this._on_album_pressed(), this);
+    return b;
+  }
+
+  make_album_panel() {
+    const p = load(ALBUM_SCENE).instantiate();
+    p.name = 'AlbumPanel';
+    this.add_child(p);
+    p.seen.connect(() => this._sync_album_dot(), this);
+    p.closed.connect(() => this._sync_album_dot(), this);
+    return p;
+  }
+
+  _sync_album_dot() {
+    if (this.album_dot) this.album_dot.visible = Album.has_new();
+  }
+
+  _on_album_pressed() {
+    if (this._blocked()) return;
+    Audio.play(Audio.CLICK);
+    this.album_panel.open();
   }
 
   // Вторая строка «УРОВНЕЙ» (22.4, сессия 59): прогресс главы текущего уровня — «ГЛАВА 1 · 12/60».
@@ -236,7 +303,8 @@ export class Menu extends Control {
   }
 
   _blocked() {
-    return this.settings_panel.visible || this.streak_panel.visible || this.shop_panel.visible || Transition.is_busy();
+    return this.settings_panel.visible || this.streak_panel.visible || this.shop_panel.visible
+      || (this.album_panel !== null && this.album_panel.visible) || Transition.is_busy();
   }
 
   _on_play_pressed() {

@@ -95,7 +95,7 @@ const logo = menu.logo;
 const texts = [];
 for (const l of menu.find_children('*', 'Label', true, false)) {
   const inside = [menu.play_button, menu.daily_button, menu.levels_button, menu.lab_button, menu.shop_button, menu.shop_panel,
-    menu.settings_panel, menu.streak_panel, logo]
+    menu.settings_panel, menu.streak_panel, menu.album_panel, logo]
     .some((c) => c && c.is_ancestor_of(l));
   if (l !== menu.score_label && !inside) texts.push(`${l.name} «${l.text}»`);
 }

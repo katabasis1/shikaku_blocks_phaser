@@ -178,4 +178,9 @@ export const Analytics = {
   purchase(id, result) { Analytics.goal('purchase', { purchase: { [String(id)]: result } }); },
   // 21.7 (сессия 39): окно магазина — { shop: open } (открыто из меню; сколько дошли до оплаты — цель purchase).
   shop(action) { Analytics.goal('shop', { shop: action }); },
+  // Сессия 62 (22.3): окно «ГЛАВА N ПРОЙДЕНА!» — { chapter_done: { <номер главы>: reward | again } } (again — подсказки
+  // за эту главу уже были засчитаны раньше: прогресс сброшен и глава пройдена снова).
+  chapter_done(chapter, rewarded) {
+    Analytics.goal('chapter_done', { chapter_done: { [String(chapter)]: rewarded ? 'reward' : 'again' } });
+  },
 };

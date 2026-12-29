@@ -6,6 +6,7 @@ import { OS, gdInt, isNum, isDict } from '../core/env.js';
 import { TranslationServer } from '../core/i18n.js';
 import { DailyChallenge } from '../scripts/daily_challenge.js';
 import { Tutorial } from '../scripts/tutorial.js';
+import { Chapters } from '../scripts/chapters.js';
 import { AudioServer } from './audio.js';
 import { Analytics } from './analytics.js';
 import { clampi } from '../core/geom.js';
@@ -34,6 +35,16 @@ export const GameState = {
   no_ads: false,
   shop_paid: new Map(), // токен -> { kind, amount }, в порядке засчитывания
   shop_spent: { hints: 0, revives: 0 },
+  // Сессия 62 (22.3): награда за главу — +CHAPTER_HINTS подсказок в запас, когда уровень игрока ушёл за последний
+  // уровень главы (прошёл его или пропустил за рекламу). Засчитывается записью журнала покупок shop_paid с токеном
+  // 'chapter:N' (вид hints) — одна на главу: облако сливает журналы объединением (не задвоится), сброс прогресса
+  // журнал не трогает (повторно не начислится), уже пройденные главы засчитываются при загрузке (задним числом).
+  CHAPTER_HINTS: 3,
+  CHAPTER_TOKEN: 'chapter:',
+  // Сессия 62: что из альбома игрок уже видел (id наград Album.unlocked_ids) — красная точка на кнопке альбома.
+  // Только на этом устройстве (settings.cfg), в облачное сохранение не входит; не больше ALBUM_SEEN_MAX.
+  album_seen: new Set(),
+  ALBUM_SEEN_MAX: 200,
   SETTINGS_PATH: 'settings.cfg',
   // Попытки уровней (сессия 25): только на этом устройстве, в облачное сохранение не входят.
   ATTEMPTS_PATH: 'attempts.cfg',
@@ -139,9 +150,11 @@ export const GameState = {
     S.level_stars.set(finished_level, Math.max(S.get_stars(finished_level), stars));
     S.level_skipped.delete(finished_level);
     if (finished_level >= S.level) S.level = finished_level + 1;
+    const granted = S._grant_chapters().length > 0;
     S._recount_total();
     S.save_game();
     S.level_completed.emit(finished_level, stars, score);
+    if (granted) S.shop_changed.emit();
     return gain;
   },
   complete_daily(date_key, stars, score) {
@@ -223,9 +236,38 @@ export const GameState = {
     if (n !== S.level || n < 1) return false;
     S.level_skipped.set(n, true);
     S.level = n + 1;
+    const granted = S._grant_chapters().length > 0;
     S.save_game();
     S.progress_changed.emit();
+    if (granted) S.shop_changed.emit();
     return true;
+  },
+  // --- Награды глав (сессия 62, 22.3) ---
+  chapter_token(c) { return GameState.CHAPTER_TOKEN + c; },
+  // Сколько глав пройдено, если текущий (первый непройденный) уровень — level: все главы ниже главы уровня level.
+  chapters_done(level = GameState.level) { return Math.max(0, Chapters.number_of(Math.max(1, level)) - 1); },
+  chapter_rewarded(c) { return GameState.has_shop_token(GameState.chapter_token(c)); },
+  // Засчитать награды пройденных глав, которых ещё нет в журнале (без сохранения и сигнала) -> номера новых глав.
+  _grant_chapters() {
+    const S = GameState, got = [];
+    const done = S.chapters_done();
+    for (let c = 1; c <= done && S.shop_paid.size < S.SHOP_PAID_MAX; c++) {
+      const t = S.chapter_token(c);
+      if (!S.shop_paid.has(t)) { S.shop_paid.set(t, { kind: 'hints', amount: S.CHAPTER_HINTS }); got.push(c); }
+    }
+    return got;
+  },
+  // Альбом: игрок увидел награды ids (Album.unlocked_ids) — запомнить (только settings.cfg). true — что-то новое.
+  set_album_seen(ids) {
+    const S = GameState;
+    let changed = false;
+    for (const id of ids) {
+      if (S.album_seen.size >= S.ALBUM_SEEN_MAX) break;
+      const k = String(id);
+      if (k !== '' && !S.album_seen.has(k)) { S.album_seen.add(k); changed = true; }
+    }
+    if (changed) S.save_settings();
+    return changed;
   },
   is_skipped(n) { return GameState.level_skipped.has(n) && GameState.get_stars(n) === 0; },
   note_hearts_out(n) {
@@ -331,7 +373,8 @@ export const GameState = {
     const S = GameState;
     if (!Storage.save(S.SETTINGS_PATH, { settings: {
       music_on: S.music_on, sfx_on: S.sfx_on, reduce_motion: S.reduce_motion,
-      quality_level: S.quality_level, review_prompted: S.review_prompted, language: S.language_choice } })) console.warn('Не удалось сохранить настройки');
+      quality_level: S.quality_level, review_prompted: S.review_prompted, language: S.language_choice,
+      album_seen: [...S.album_seen] } })) console.warn('Не удалось сохранить настройки');
   },
   load_settings() {
     const S = GameState;
@@ -350,6 +393,11 @@ export const GameState = {
     S.review_prompted = !!(s.review_prompted ?? false);
     const lang = String(s.language ?? '');
     S.language_choice = S.LANGUAGES.includes(lang) ? lang : '';
+    S.album_seen = new Set();
+    for (const id of Array.isArray(s.album_seen) ? s.album_seen : []) {
+      if (S.album_seen.size >= S.ALBUM_SEEN_MAX) break;
+      if (typeof id === 'string' && id !== '') S.album_seen.add(id);
+    }
     S._apply_language();
   },
 
@@ -461,6 +509,7 @@ export const GameState = {
     S.no_ads = p.shop.no_ads;
     S.shop_paid = p.shop.paid;
     S.shop_spent = p.shop.spent;
+    S._grant_chapters(); // задним числом (сессия 62); сохранится со следующим save_game — токен тот же, не задвоится
     S._recount_total();
     S.progress_changed.emit();
     S.shop_changed.emit();
@@ -494,7 +543,10 @@ export const GameState = {
     changed = S._merge_daily(p.daily) || changed;
     for (const lvl of p.skipped.keys()) if (!S.level_skipped.has(lvl)) { S.level_skipped.set(lvl, true); changed = true; }
     for (const lvl of [...S.level_skipped.keys()]) if (S.get_stars(lvl) > 0) { S.level_skipped.delete(lvl); changed = true; }
+    const granted = S._grant_chapters().length > 0; // уровень из облака выше — награды его глав
+    if (granted) changed = true;
     if (changed) { S._recount_total(); S.save_game(); S.progress_changed.emit(); }
+    if (granted) S.shop_changed.emit();
     return changed;
   },
   _parse_save(data) {

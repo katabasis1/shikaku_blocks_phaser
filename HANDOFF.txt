@@ -1,4 +1,4 @@
-HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 28.12.2026, сессия 60.
+HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Phaser). ЧИТАТЬ ПЕРВЫМ. Обновлено 29.12.2026, сессия 62.
 =======================================================================================================
 Это короткая инструкция. Что за проект и где какие файлы — README.txt. Что делать дальше — PLAN.txt.
 Ход работы по шагам (все сессии 0–43) — docs/log/PORT_JOURNAL.txt: новые записи — В КОНЕЦ ТОГО ФАЙЛА, не сюда.
@@ -23,7 +23,7 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
 
 ОКРУЖЕНИЕ ЗА 1 МИНУТУ (после пересоздания Компьютера /tmp пуст)
    bash /files/pod/phaser_port/tools/setup_env.sh          # vendor, Godot src, Chromium, /tmp/w;  --no-chrome — без Chromium
-   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 37 тестов, все зелёные на 28.12 (сессия 58)
+   cd /tmp/w && for f in tests/*.test.mjs; do node $f | tail -1; done    # 40 тестов, все зелёные на 29.12 (сессия 62)
 
 НОВЫЙ ПУСТОЙ POD (так было в сессии 37: Pod пересоздан, прежний недоступен)
    Поднять из GitHub + npm за ~2 мин: шапка tools/restore_pod.sh — какие 5 файлов загрузить в Pod по URL (сеть есть только
@@ -62,7 +62,7 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
   metrika.csv; в Компьютере сети нет), агент: python3 tools/metrika_levels.py report metrika.csv -o ПАПКА ->
   levels_report.txt + levels.csv. Пример на модели: … demo -o ПАПКА. Шапка скрипта — формат CSV, токен, источники.
 
-СОСТОЯНИЕ НА 28.12.2026 (сессия 60)
+СОСТОЯНИЕ НА 29.12.2026 (сессия 62)
 - Порт закончен; 8 языков; ручной выбор языка в настройках и паузе; промо de/it (тексты, 16 скриншотов, 4 ролика).
 - 21.7 покупки: код, окно магазина и тесты готовы (сессии 37–41). Платежи, товары no_ads / hints_10 / hearts_5,
   цели Метрики и проверка в черновике сделаны пользователем (сессия 59). Три решения агента пользователь подтвердил (сессия 59).
@@ -121,7 +121,7 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
   vibration_on / can_vibrate, Input без vibrate_handheld, переключатель %VibrationToggle удаляется в SettingsPanel._ready
   (сцена из Godot не тронута; иконки vibration_* в атласе остались). Тесты: hearts, shop, hearts_panel, hearts_stock,
   attempts, settings_panel, candy, removed_texts (24). Смоук в Chromium не запускался — в Pod нет chrome-aws-lambda.
-- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-28_no_revive_limit_no_vibration.zip
+- Архив сессии 58 (устарел, последний — ниже): /files/pod/release/shikaku_blocks_phaser_2026-12-28_no_revive_limit_no_vibration.zip
   (сессия 58; 37/37 тестов, smoke_boot и pay_e2e НЕ запускались — нет Chromium).
 - GitHub main a52c58d = состояние сессии 57. База патча — source/base_a52c58d_partial.tgz (файлы a52c58d, что есть в
   Pod; zip репозитория > 50 МБ и не грузится). Для сессии 58 — патч против a52c58d:
@@ -144,7 +144,19 @@ HANDOFF — КАК РАБОТАТЬ НАД «БЛОКИ ПО ЧИСЛАМ» (Pha
   коронного уровня дорога длиннее на CROWN_GAP 14, CHAPTER_GAP 130 (тест map_crown). 38/38 тестов. Патч против 122973e:
   patches/crown_above_node_vs_github_122973e_2026-12-28.patch. Дальше — 22.3 до выпуска (конец главы, альбом наград,
   достижения; план принят пользователем: +3 подсказки за главу, альбом — кнопка с кубком в меню).
-- GitHub (katabasis1/shikaku_blocks_phaser): main 122973e = патч сессии 60 применён. Источник правды — Pod.
+- Сессия 62 (28–29.12): 22.3 сделан до выпуска. Награда за главу +3 подсказки (токен 'chapter:N' в журнале покупок,
+  game_state.js; задним числом, без задвоения с облаком, после сброса не повторно). Окно «ГЛАВА N ПРОЙДЕНА!»
+  (chapter_panel.js, медальон chapter_medal.js; после «ДАЛЕЕ» окна победы на последнем уровне главы, сразу после
+  пропуска; «Переиграть» — ждёт), цель Метрики chapter_done. Альбом (album_panel.js, данные album.js): кнопка с медалью
+  (album.png) в меню под лидерами, красная точка = Album.has_new() (album_seen — только settings.cfg); 10 медальонов
+  глав + строка выбранной главы, 6 достижений (flame.png — серия). Тексты на 8 языков. Тесты chapter_panel (47),
+  album_panel (80); 40/40. ui_shot --mode chapter / --mode album; снимки альбома — qa/album_s62/. smoke_boot dist/dist_dbg
+  OK, pay_e2e 49/49. Атлас icons — 47 кадров.
+- Последний архив для консоли: /files/pod/release/shikaku_blocks_phaser_2026-12-29_chapter_album.zip (сессия 62; в нём и
+  короны сессий 60–61). Патч для GitHub против main ca39693 (= сессия 61):
+  /files/pod/patches/chapter_album_vs_github_ca39693_2026-12-29.patch (git apply --check — чисто).
+  Пользователю: git apply + push; архив в черновик (PLAN 22.3b/22.4b); завести цель chapter_done в Метрике.
+- GitHub (katabasis1/shikaku_blocks_phaser): main ca39693 = состояние сессии 61. Источник правды — Pod.
 - Godot-версия не поддерживается: docs/GODOT_LEGACY.txt.
 
 ЧТО ОТДАТЬ ПОЛЬЗОВАТЕЛЮ В КОНЦЕ СЕССИИ

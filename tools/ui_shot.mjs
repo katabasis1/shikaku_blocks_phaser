@@ -11,6 +11,8 @@
 // Сессия 56: --mode hearts_out — окно «Сердца закончились» с «КУПИТЬ СЕРДЦА» (сессия 55; см. hearts_out ниже).
 // Сессия 59: --mode map — 22.4: меню с прогрессом главы на «УРОВНЯХ» и карта с коронами у 10-х уровней (текущий L)
 // -> <fmt>_<lang>_map_L{menu,map}.png для L из --levels (по умолчанию 13,20,58).
+// Сессия 62: --mode chapter — окно «ГЛАВА N ПРОЙДЕНА!» поверх уровня -> <fmt>_<lang>_chapter_{c1,c7,again}.png: глава 1
+// с наградой; глава 7 (длинное название); глава 10, награда уже была (без плашки). В консоль — тексты настоящими шрифтами.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -294,6 +296,67 @@ async function map_shots(cdp, fmt, lang) {
     console.log(fmt, lang, 'map', L, sub);
   }
 }
+const CH_MEASURE = `(() => { const S = window.__shikaku, g = S.SceneTree.current_scene, p = g.chapter_panel, bad = [], info = [];
+  const card = p.card.get_global_rect(), vp = g.get_global_rect();
+  if (card.position.y < vp.position.y || card.end.y > vp.end.y || card.position.x < vp.position.x || card.end.x > vp.end.x) bad.push('окно вне экрана');
+  for (const l of [p.title_label, p.name_label, p.reward_label, p.stock_label]) { if (!l.is_visible_in_tree()) continue;
+    const fs = l.get_theme_font_size('font_size'), w = l.get_theme_font('font').get_string_size(l.text, 0, -1, fs).x;
+    info.push(l.name + ' «' + l.text + '» ' + w.toFixed(0) + '/' + l.size.x.toFixed(0) + ' @' + fs);
+    if (w > l.size.x + 0.5) bad.push(l.name + ': ' + w.toFixed(0) + ' > ' + l.size.x.toFixed(0)); }
+  const nb = p.next_button.get_global_rect(); if (!card.encloses(nb)) bad.push('«ДАЛЕЕ» вне окна');
+  info.push('окно ' + card.position.y.toFixed(0) + '…' + card.end.y.toFixed(0) + ' из ' + vp.end.y.toFixed(0));
+  return JSON.stringify({ bad, info }); })()`;
+async function chapter_shots(cdp, fmt, lang) {
+  await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});
+    S.GameState.learn(0x7fffffff); S.GameState.level = Math.max(S.GameState.level, 60);
+    S.SceneTree.change_scene_to_file('res://scenes/game/game.tscn'); })()`);
+  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.chapter_panel', 60000);
+  await sleep(1500);
+  await cdp.eval(`(() => { const g = window.__shikaku.SceneTree.current_scene; g.start_level(60);
+    if (g.chapter_card.is_shown()) g.chapter_card.dismiss(); })()`);
+  await sleep(1200);
+  const all = [];
+  for (const [name, c, lvl, reward] of [['c1', 1, 60, 3], ['c7', 7, 350, 3], ['again', 10, 500, 0]]) {
+    await cdp.eval(`(() => { const p = window.__shikaku.SceneTree.current_scene.chapter_panel; p.close(); p.open(${c}, ${lvl}, ${reward}); })()`);
+    await sleep(1100); // показ 0,3 с + первые конфетти
+    fs.writeFileSync(path.join(out, `${fmt}_${lang}_chapter_${name}.png`), await cdp.screenshot('png'));
+    const m = JSON.parse(await cdp.eval(CH_MEASURE)); all.push(...m.bad.map((b) => name + ': ' + b));
+    console.log('  ', name, m.info.join(' | '));
+  }
+  console.log(fmt, lang, 'chapter', 'не влезло:', JSON.stringify(all));
+}
+// Сессия 62: --mode album — меню с кнопкой альбома (красная точка) и окно альбома -> <fmt>_<lang>_album_{menu,open}.png.
+// Прогресс: уровень 137 (3 главы пройдены, 4-я текущая), звёзды по кругу 1-2-3, лучшая серия 9. В консоль — что не влезло.
+const AL_MEASURE = `(() => { const S = window.__shikaku, m = S.SceneTree.current_scene, p = m.album_panel, bad = [], info = [];
+  const card = p.card.get_global_rect(), vp = m.get_global_rect();
+  if (card.position.y < vp.position.y || card.end.y > vp.end.y || card.position.x < vp.position.x || card.end.x > vp.end.x) bad.push('окно вне экрана');
+  const w = (l) => l.get_theme_font('font').get_string_size(l.text, 0, -1, l.get_theme_font_size('font_size')).x;
+  for (const l of [p.title_label, p.chapters_head, p.achievements_head]) if (w(l) > l.size.x + 0.5) bad.push(l.name + ' ' + w(l).toFixed(0));
+  if (w(p.chapter_line) > p.chapter_line.size.x + 0.5) bad.push('строка главы «' + p.chapter_line.text + '»');
+  info.push('строка «' + p.chapter_line.text + '» @' + p.chapter_line.get_theme_font_size('font_size'));
+  for (const t of p.tiles) { const words = t.caption.text.split(' '), f = t.caption.get_theme_font('font'), fs = t.caption.get_theme_font_size('font_size');
+    if (t.caption.get_line_count() > 2 || words.some((x) => f.get_string_size(x, 0, -1, fs).x > t.caption.size.x)) bad.push(t.a.id + ' «' + t.caption.text + '»');
+    info.push(t.a.id + ' @' + fs + ' x' + t.caption.get_line_count()); }
+  const nb = p.done_button.get_global_rect(); if (!card.encloses(nb)) bad.push('«ГОТОВО» вне окна');
+  const ab = m.album_button.get_global_rect(), lb = m.leaders_button.get_global_rect();
+  info.push('окно ' + card.position.y.toFixed(0) + '…' + card.end.y.toFixed(0) + ' из ' + vp.end.y.toFixed(0) + ', кнопка ' + ab.position + ' ' + ab.size + ', лидеры ' + lb.position);
+  return JSON.stringify({ bad, info }); })()`;
+async function album_shots(cdp, fmt, lang) {
+  await cdp.eval(`(() => { const S = window.__shikaku, G = S.GameState; G.choose_language(${JSON.stringify(lang)});
+    G.learn(0x7fffffff); G.level = 137; G.level_stars.clear();
+    for (let n = 1; n < 137; n++) G.level_stars.set(n, 1 + (n % 3));
+    G.daily_best_streak = 9; G.album_seen.clear();
+    S.SceneTree.change_scene_to_file('res://scenes/menu/menu.tscn'); })()`);
+  await cdp.waitFor('window.__shikaku.SceneTree.current_scene && window.__shikaku.SceneTree.current_scene.album_panel', 60000);
+  await sleep(1800);
+  fs.writeFileSync(path.join(out, `${fmt}_${lang}_album_menu.png`), await cdp.screenshot('png'));
+  await cdp.eval(`window.__shikaku.SceneTree.current_scene._on_album_pressed()`);
+  await sleep(900);
+  fs.writeFileSync(path.join(out, `${fmt}_${lang}_album_open.png`), await cdp.screenshot('png'));
+  const m = JSON.parse(await cdp.eval(AL_MEASURE));
+  console.log('  ', m.info.join(' | '));
+  console.log(fmt, lang, 'album', 'не влезло:', JSON.stringify(m.bad));
+}
 await new Promise((r) => srv.listen(8791, '127.0.0.1', r));
 const cdp = await launch({ port: 9231 });
 await cdp.init_page();
@@ -311,6 +374,8 @@ try {
       if (mode === 'hearts_out') { await hearts_out(cdp, fmt, lang); continue; }
       if (mode === 'owned') { await owned_shot(cdp, fmt, lang); continue; }
       if (mode === 'map') { await map_shots(cdp, fmt, lang); continue; }
+      if (mode === 'chapter') { await chapter_shots(cdp, fmt, lang); continue; }
+      if (mode === 'album') { await album_shots(cdp, fmt, lang); continue; }
       // Свежий запуск открывает обучение (Game): для окна настроек — переход в меню, для паузы — пауза в игре.
       const scene_path = mode === 'pause' ? 'res://scenes/game/game.tscn' : 'res://scenes/menu/menu.tscn';
       await cdp.eval(`(() => { const S = window.__shikaku; S.GameState.choose_language(${JSON.stringify(lang)});

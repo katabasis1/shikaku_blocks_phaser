@@ -23,6 +23,8 @@ import './scenes/game/hearts_bar.js';
 import './scenes/ui/hearts_panel.js';
 import './scenes/ui/streak_panel.js';
 import './scenes/ui/shop_panel.js';
+import './scenes/ui/chapter_panel.js';
+import './scenes/ui/album_panel.js';
 import './scenes/menu/menu.js';
 import './scenes/game/juice.js';
 import './scenes/game/tray.js';

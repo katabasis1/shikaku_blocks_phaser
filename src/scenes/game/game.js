@@ -38,6 +38,7 @@ import { ShikakuSolver } from '../../scripts/shikaku_solver.js';
 import { Shop } from '../../autoload/shop.js';
 import { HeartsPanel } from '../ui/hearts_panel.js';
 import '../ui/shop_panel.js'; // регистрирует ShopPanel (res://scenes/ui/shop_panel.gd)
+import '../ui/chapter_panel.js'; // регистрирует ChapterPanel (res://scenes/ui/chapter_panel.gd), сессия 62
 import { SettingsPanel } from '../ui/settings_panel.js';
 import { Block } from './block.js';
 import { Tray } from './tray.js';
@@ -45,6 +46,7 @@ import { ChapterCard } from './chapter_card.js';
 
 const MENU_SCENE = 'res://scenes/menu/menu.tscn';
 const SHOP_SCENE = 'res://scenes/ui/shop_panel.tscn';
+const CHAPTER_SCENE = 'res://scenes/ui/chapter_panel.tscn';
 // level уровня «Лаборатории» (19.3): дальше всех уровней с обучением и страховкой.
 const LAB_LEVEL = 100000;
 const COMBO_WORDS = ['Отлично!', 'Супер!', 'Невероятно!'];
@@ -98,6 +100,10 @@ export class Game extends Control {
     // Ошибочный ход (20.1a): {block, slot, rect, dead}; null — нет.
     this._mistake = null;
     this._losing = false; // сессия 57: lose_heart списывает купленное (см. _on_stock_changed)
+    // Сессия 62 (22.3): глава пройдена этой победой — {chapter, level, reward} для окна «ГЛАВА N ПРОЙДЕНА!» на «ДАЛЕЕ»
+    // (null — нет); _chapter_after_skip — окно открыто сразу после пропуска уровня за рекламу.
+    this._chapter_pending = null;
+    this._chapter_after_skip = false;
     // Номер запуска уровня: ответы рекламы от прежнего запуска игнорируются.
     this.session = 0;
     this.landscape = GameLayout.last_landscape;
@@ -185,6 +191,12 @@ export class Game extends Control {
     this.chapter_card.name = 'ChapterCard';
     this.add_child(this.chapter_card);
     this.move_child(this.chapter_card, this.drag_layer.get_index());
+    // Сессия 62 (22.3): окно «ГЛАВА N ПРОЙДЕНА!» — поверх уровня, под окном магазина. Наведение кнопке — как магазину.
+    this.chapter_panel = load(CHAPTER_SCENE).instantiate();
+    this.chapter_panel.name = 'ChapterPanel';
+    this.add_child(this.chapter_panel);
+    Desktop.add_hover_all(this.chapter_panel);
+    this.chapter_panel.next_pressed.connect(() => this._on_chapter_next(), this);
     // Окно магазина (сессия 48) — поверх всего уровня (последний ребёнок), ShopPanel следит за Shop сам.
     this.shop_panel = load(SHOP_SCENE).instantiate();
     this.shop_panel.name = 'ShopPanel';
@@ -255,6 +267,11 @@ export class Game extends Control {
     this._revive_pending = false;
     this._shop_from_hearts = false;
     this.hearts_panel.close();
+    // Сессия 62: окно главы — до следующего уровня. «Переиграть» последний уровень главы — окно ждёт следующего «ДАЛЕЕ».
+    if (this.chapter_panel) this.chapter_panel.close();
+    this._chapter_after_skip = false;
+    const cp = this._chapter_pending;
+    if (cp && (is_daily || mechanic !== '' || n !== cp.level)) this._chapter_pending = null;
     if (this.paused) {
       this.paused = false;
       this.pause_panel.hide();
@@ -895,11 +912,63 @@ export class Game extends Control {
     const extra = this._analytics_extra();
     extra.outs = GameState.hearts_outs_of(this.level);
     Analytics.run_end('skip', this.moves.length, this._pieces_total(), extra);
+    const ch = this._chapter_before();
     if (!GameState.skip_level(this.level)) return false;
     GameState.clear_attempt(this.attempt_key());
     this.hearts_panel.close();
+    // Сессия 62: пропущен последний уровень главы — окно главы над этим полем, следующий уровень — после «ДАЛЕЕ»
+    // (без межстраничной: только что была реклама за пропуск).
+    const p = this._chapter_after(ch);
+    if (p) {
+      this._chapter_pending = p;
+      this._open_chapter(true);
+      return true;
+    }
     this.start_level(GameState.level);
     return true;
+  }
+
+  // --- Конец главы (сессия 62, 22.3) ---------------------------------------------------
+
+  // До complete_level / skip_level уровня this.level: его глава, была ли уже её награда, сколько глав пройдено.
+  _chapter_before() {
+    const c = Chapters.number_of(this.level);
+    return { chapter: c, level: this.level, had: GameState.chapter_rewarded(c), done: GameState.chapters_done() };
+  }
+
+  // После: глава уровня пройдена сейчас (уровень игрока ушёл за её последний уровень) -> что показать в окне, иначе
+  // null. reward — подсказок засчитано сейчас: 0, если они уже были (сброс прогресса) или журнал покупок полон.
+  _chapter_after(b) {
+    if (b.done >= b.chapter || GameState.chapters_done() < b.chapter) return null;
+    const reward = !b.had && GameState.chapter_rewarded(b.chapter) ? GameState.CHAPTER_HINTS : 0;
+    return { chapter: b.chapter, level: b.level, reward };
+  }
+
+  // Открыть окно главы по _chapter_pending. Окно победы прячется (под затемнением окна главы оно только мешает);
+  // _next_pending — шапка, пауза и «Переиграть» ждут, пока окно не уведёт на следующий уровень.
+  _open_chapter(after_skip) {
+    const p = this._chapter_pending;
+    if (!p) return false;
+    this._chapter_pending = null;
+    this._chapter_after_skip = after_skip;
+    this._next_pending = true;
+    this.drag.cancel();
+    this.coach.postpone();
+    this.win_panel.hide();
+    this.chapter_panel.open(p.chapter, p.level, p.reward);
+    return true;
+  }
+
+  // «ДАЛЕЕ» в окне главы: после победы — как «Далее» окна победы (межстраничная, следующий уровень), после пропуска —
+  // сразу следующий уровень. Окно остаётся (кнопка погашена), пока start_level его не уберёт.
+  _on_chapter_next() {
+    if (!this.chapter_panel.visible) return;
+    if (this._chapter_after_skip) {
+      const s = this.session;
+      this.call_deferred(() => this._go_to_next_level(s));
+      return;
+    }
+    this._advance();
   }
 
   // Возрождение из окна: +1 сердце, окно закрывается. Не вышло — окно с новым предложением.
@@ -993,7 +1062,9 @@ export class Game extends Control {
     } else if (this.lab_mechanic !== '') {
       LabLevels.mark_done(this.lab_mechanic, this.lab_index, stars); // «Лаборатория»: только отметка на её экране
     } else {
+      const ch = this._chapter_before();
       gain = GameState.complete_level(this.level, stars, earned);
+      this._chapter_pending = this._chapter_after(ch) || this._chapter_pending;
       Analytics.run_win(stars, this._analytics_extra());
     }
     this.level_score = 0;
@@ -1097,7 +1168,13 @@ export class Game extends Control {
       else this.start_lab(nx.mechanic, nx.index);
       return;
     }
-    // Окно победы остаётся (кнопки выключены) и закрывает поле, пока ждём рекламу.
+    // Сессия 62: последний уровень главы — сперва окно «ГЛАВА N ПРОЙДЕНА!»; реклама и следующий уровень — на его «ДАЛЕЕ».
+    if (this._open_chapter(false)) return;
+    this._advance();
+  }
+
+  // Межстраничная (если можно) и следующий уровень. Окно победы или главы остаётся (кнопки выключены) и закрывает поле.
+  _advance() {
     this._next_pending = true;
     const s = this.session;
     // После возрождения на этом уровне (20.1b) межстраничной нет — сразу дальше.
